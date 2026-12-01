@@ -8,7 +8,7 @@ use ini::Ini;
 
 use crate::AppState;
 use crate::cmd_i18n::{DEFAULT_JAPANESE_INI, DEFAULT_ENGLISH_INI, is_language_file_safe};
-use crate::core::utils::{get_base_dir, normalize_rel_path, load_lufs_cache, load_playlists_master, evaluate_smart_rules};
+use crate::core::utils::{get_base_dir, join_rel_path, normalize_rel_path, load_lufs_cache, load_playlists_master, evaluate_smart_rules};
 
 #[derive(Serialize, Clone)]
 pub struct TagMismatchItem {
@@ -103,7 +103,7 @@ pub async fn check_system_integrity(state: State<'_, AppState>) -> Result<Integr
             let rel_music = song.get("musicFilename").and_then(|v| v.as_str()).unwrap_or("");
             if rel_music.is_empty() { continue; }
 
-            let abs_music_path = base_dir.join(normalize_rel_path(rel_music));
+            let abs_music_path = join_rel_path(&base_dir, rel_music);
             if abs_music_path.exists() && abs_music_path.extension().and_then(|e| e.to_str()).map(|e| e.to_lowercase()) == Some("mp3".to_string()) {
                 if let Ok(tag) = Tag::read_from_path(&abs_music_path) {
                     let song_title = song.get("title").and_then(|v| v.as_str()).unwrap_or("");
@@ -144,7 +144,7 @@ pub async fn check_system_integrity(state: State<'_, AppState>) -> Result<Integr
         }
 
         // 2. 拡張機能 (bin) チェック
-        let bin_dir = base_dir.join("userfiles/bin");
+        let bin_dir = join_rel_path(&base_dir, "userfiles/bin");
         let ext = if cfg!(target_os = "windows") { ".exe" } else { "" };
         let required_tools = ["yt-dlp", "ffmpeg", "deno", "cloudflared"];
         let allowed_filenames: Vec<String> = required_tools.iter().map(|t| format!("{}{}", t, ext)).collect();
@@ -457,7 +457,7 @@ pub async fn check_system_integrity(state: State<'_, AppState>) -> Result<Integr
                     }
                 }
             } else if !pl_id.is_empty() {
-                let p_file = userfiles_dir.join(format!("playlist/{}.json", pl_id));
+                let p_file = join_rel_path(&userfiles_dir, &format!("playlist/{}.json", pl_id));
                 if p_file.exists() {
                     if let Ok(data) = fs::read_to_string(&p_file) {
                         if let Ok(file_list) = serde_json::from_str::<Vec<String>>(&data) {
@@ -484,7 +484,7 @@ pub async fn check_system_integrity(state: State<'_, AppState>) -> Result<Integr
             }
         }
 
-        let default_art_path = base_dir.join("userfiles/default_art.png");
+        let default_art_path = join_rel_path(&base_dir, "userfiles/default_art.png");
         let default_art_bytes: Vec<u8> = if default_art_path.exists() {
             fs::read(&default_art_path).unwrap_or_else(|_| crate::core::utils::DEFAULT_APP_ICON_BYTES.to_vec())
         } else {
@@ -493,27 +493,27 @@ pub async fn check_system_integrity(state: State<'_, AppState>) -> Result<Integr
 
         let mut missing_music_files = Vec::new();
         for m in &referenced_music {
-            if !base_dir.join(m).exists() {
+            if !join_rel_path(&base_dir, m).exists() {
                 missing_music_files.push(m.clone());
             }
         }
 
         let mut missing_image_files = Vec::new();
         for img in &db_referenced_images {
-            if !img.contains("default_art.png") && !img.contains("Chordia.png") && !img.contains("default.png") && !base_dir.join(img).exists() {
+            if !img.contains("default_art.png") && !img.contains("Chordia.png") && !img.contains("default.png") && !join_rel_path(&base_dir, img).exists() {
                 missing_image_files.push(img.clone());
             }
         }
 
         let mut missing_playlist_image_files = Vec::new();
         for img in &pl_referenced_images {
-            if !img.contains("default_art.png") && !img.contains("Chordia.png") && !img.contains("default.png") && !base_dir.join(img).exists() {
+            if !img.contains("default_art.png") && !img.contains("Chordia.png") && !img.contains("default.png") && !join_rel_path(&base_dir, img).exists() {
                 missing_playlist_image_files.push(img.clone());
             }
         }
 
         let mut orphan_music_files = Vec::new();
-        let music_dir = base_dir.join("library/music");
+        let music_dir = join_rel_path(&base_dir, "library/music");
         if music_dir.exists() {
             for entry in walkdir::WalkDir::new(&music_dir).into_iter().filter_map(|e| e.ok()) {
                 if entry.path().is_file() {
@@ -529,7 +529,7 @@ pub async fn check_system_integrity(state: State<'_, AppState>) -> Result<Integr
 
         let mut orphan_image_files = Vec::new();
         for img_dir_name in ["library/images", "library/cover_image"] {
-            let dir_path = base_dir.join(img_dir_name);
+            let dir_path = join_rel_path(&base_dir, img_dir_name);
             if dir_path.exists() {
                 for entry in walkdir::WalkDir::new(&dir_path).into_iter().filter_map(|e| e.ok()) {
                     if entry.path().is_file() {

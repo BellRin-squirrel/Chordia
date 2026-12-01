@@ -3,7 +3,7 @@ use tauri::{AppHandle, Emitter, State};
 use crate::server::SharedAuthState;
 use rand::{rng, Rng};
 use std::fs;
-use crate::utils::{get_base_dir, safe_write_file};
+use crate::utils::{resolve_user_path, safe_write_file};
 
 pub fn generate_34char_auth_code() -> String {
     const CHARSET: &[u8] = b"123456789ABCDEFGHIJKLMNPQRSTUVWXYZ";
@@ -146,7 +146,7 @@ pub async fn get_saved_cloud_sid(auth: &SharedAuthState) -> Option<String> {
         }
     }
 
-    let auth_file_path = get_base_dir().join("userfiles/sync_auth.json");
+    let auth_file_path = resolve_user_path("userfiles/sync_auth.json");
     if auth_file_path.exists() {
         if let Ok(content) = fs::read_to_string(&auth_file_path) {
             if let Ok(json) = serde_json::from_str::<Value>(&content) {
@@ -161,7 +161,7 @@ pub async fn get_saved_cloud_sid(auth: &SharedAuthState) -> Option<String> {
 
 #[tauri::command]
 pub fn get_cloud_auth_info() -> Value {
-    let auth_file_path = get_base_dir().join("userfiles/sync_auth.json");
+    let auth_file_path = resolve_user_path("userfiles/sync_auth.json");
     if auth_file_path.exists() {
         if let Ok(content) = fs::read_to_string(&auth_file_path) {
             if let Ok(json) = serde_json::from_str::<Value>(&content) {
@@ -179,7 +179,7 @@ pub async fn verify_current_cloud_session(
     app: AppHandle,
     auth: State<'_, SharedAuthState>,
 ) -> Result<bool, String> {
-    let auth_file_path = get_base_dir().join("userfiles/sync_auth.json");
+    let auth_file_path = resolve_user_path("userfiles/sync_auth.json");
     if !auth_file_path.exists() {
         return Ok(false);
     }
@@ -392,7 +392,7 @@ pub async fn check_cloud_login_status(
                 "device": device,
                 "sid": sid
             });
-            let auth_file_path = get_base_dir().join("userfiles/sync_auth.json");
+            let auth_file_path = resolve_user_path("userfiles/sync_auth.json");
             let _ = safe_write_file(&auth_file_path, serde_json::to_string_pretty(&save_data).unwrap_or_default().as_bytes());
 
             let mut state = auth.lock().await;
@@ -413,7 +413,7 @@ pub async fn check_cloud_login_status(
 
 #[tauri::command]
 pub async fn logout_cloud_auth(auth: State<'_, SharedAuthState>) -> Result<(), String> {
-    let auth_file_path = get_base_dir().join("userfiles/sync_auth.json");
+    let auth_file_path = resolve_user_path("userfiles/sync_auth.json");
     
     let mut username = String::new();
     let mut device = String::new();

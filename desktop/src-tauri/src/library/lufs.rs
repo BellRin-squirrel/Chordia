@@ -6,7 +6,7 @@ use tokio::sync::Semaphore;
 use std::os::windows::process::CommandExt;
 
 use crate::AppState;
-use crate::utils::{get_base_dir, normalize_rel_path, save_lufs_cache, load_lufs_cache};
+use crate::utils::{resolve_user_path, save_lufs_cache, load_lufs_cache};
 
 #[tauri::command]
 pub fn get_song_lufs(filename: String, state: State<'_, AppState>) -> Option<f32> {
@@ -92,9 +92,8 @@ pub async fn start_lufs_calculation_all(force: Option<bool>, state: State<'_, Ap
         "current": 0, "total": total, "status_code": "preparing", "message": "解析の準備中..."
     }));
 
-    let base_dir = get_base_dir();
     let ext = if cfg!(target_os = "windows") { ".exe" } else { "" };
-    let ffmpeg_path = base_dir.join(format!("userfiles/bin/ffmpeg{}", ext));
+    let ffmpeg_path = resolve_user_path(&format!("userfiles/bin/ffmpeg{}", ext));
 
     if !ffmpeg_path.exists() {
         return Err("FFmpegが見つかりません。".to_string());
@@ -107,7 +106,7 @@ pub async fn start_lufs_calculation_all(force: Option<bool>, state: State<'_, Ap
     for (rel_path, title) in targets_to_calc {
         let semaphore_clone = semaphore.clone();
         let ffmpeg = ffmpeg_path.clone();
-        let abs_path = base_dir.join(normalize_rel_path(&rel_path));
+        let abs_path = resolve_user_path(&rel_path);
         let path_key = rel_path.clone();
         let app_clone = app.clone();
         let counter_clone = current_counter.clone();
@@ -128,7 +127,9 @@ pub async fn start_lufs_calculation_all(force: Option<bool>, state: State<'_, Ap
             let mut lufs_val: Option<f32> = None;
             if abs_path.exists() {
                 let mut std_cmd = std::process::Command::new(&ffmpeg);
-                std_cmd.args(&["-hide_banner", "-nostdin", "-i", abs_path.to_str().unwrap(), "-af", "ebur128", "-f", "null", "-"]);
+                std_cmd.args(&["-hide_banner", "-nostdin", "-i"])
+                    .arg(&abs_path)
+                    .args(&["-af", "ebur128", "-f", "null", "-"]);
                 
                 #[cfg(target_os = "windows")]
                 std_cmd.creation_flags(0x08000000);

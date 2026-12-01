@@ -3,12 +3,11 @@ use ini::Ini;
 use std::fs;
 
 use crate::core::types::AppSettings;
-use crate::core::utils::get_base_dir;
+use crate::core::utils::{ensure_dir_writable, ensure_file_writable, resolve_user_path, safe_write_file};
 
 #[tauri::command]
 pub fn get_app_settings() -> AppSettings {
-    let base = get_base_dir();
-    let path = base.join("userfiles/settings.ini");
+    let path = resolve_user_path("userfiles/settings.ini");
     let conf = Ini::load_from_file(&path).unwrap_or_else(|_| Ini::new());
     let get_bool = |s, k, d| conf.section(Some(s)).and_then(|sec| sec.get(k)).map(|v| v.to_lowercase() == "true").unwrap_or(d);
     let get_str = |s, k, d: &str| conf.section(Some(s)).and_then(|sec| sec.get(k)).unwrap_or(d).to_string();
@@ -37,11 +36,11 @@ pub fn get_app_settings() -> AppSettings {
 
 #[tauri::command]
 pub fn save_app_settings(settings: AppSettings) -> bool {
-    let base = get_base_dir();
-    let dir = base.join("userfiles");
-    let _ = fs::create_dir_all(&dir);
+    let dir = resolve_user_path("userfiles");
+    let _ = ensure_dir_writable(&dir);
 
     let path = dir.join("settings.ini");
+    ensure_file_writable(&path);
     let mut conf = Ini::new();
 
     conf.with_section(Some("Database"))
@@ -76,23 +75,25 @@ pub fn save_app_settings(settings: AppSettings) -> bool {
 
 #[tauri::command]
 pub fn get_custom_themes() -> Value {
-    let path = get_base_dir().join("userfiles/custom_themes.json");
+    let path = resolve_user_path("userfiles/custom_themes.json");
     fs::read_to_string(&path).ok().and_then(|d| serde_json::from_str(&d).ok()).unwrap_or(serde_json::json!({}))
 }
 
 #[tauri::command]
 pub fn save_custom_theme(name: String, colors: Value) -> bool {
-    let dir = get_base_dir().join("userfiles");
-    let _ = fs::create_dir_all(&dir);
-    let path = dir.join("custom_themes.json");
+    let path = resolve_user_path("userfiles/custom_themes.json");
     let mut themes: serde_json::Map<String, Value> = fs::read_to_string(&path).ok().and_then(|d| serde_json::from_str(&d).ok()).unwrap_or_default();
     themes.insert(name, colors);
-    serde_json::to_string_pretty(&themes).ok().and_then(|s| fs::write(path, s).ok()).is_some()
+    serde_json::to_string_pretty(&themes).ok().map(|s| safe_write_file(&path, s.as_bytes()).is_ok()).unwrap_or(false)
 }
 
 #[tauri::command]
 pub fn delete_custom_theme(name: String) -> bool {
-    let path = get_base_dir().join("userfiles/custom_themes.json");
+    let path = resolve_user_path("userfiles/custom_themes.json");
     let mut themes: serde_json::Map<String, Value> = fs::read_to_string(&path).ok().and_then(|d| serde_json::from_str(&d).ok()).unwrap_or_default();
-    if themes.remove(&name).is_some() { serde_json::to_string_pretty(&themes).ok().and_then(|s| fs::write(path, s).ok()).is_some() } else { false }
+    if themes.remove(&name).is_some() {
+        serde_json::to_string_pretty(&themes).ok().map(|s| safe_write_file(&path, s.as_bytes()).is_ok()).unwrap_or(false)
+    } else {
+        false
+    }
 }

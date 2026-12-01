@@ -13,8 +13,8 @@ use crate::utils::*;
 use crate::cmd_cloud_sync::trigger_background_sync;
 
 fn verify_tool_executable(tool: &str) -> Result<(), String> {
-    let b = crate::utils::get_base_dir().join("userfiles/bin");
-    let _ = ensure_dir_writable(&b);
+    let b = crate::utils::resolve_user_path("userfiles/bin");
+    ensure_dir_writable(&b).map_err(|e| format!("拡張機能フォルダの作成に失敗しました ({:?}): {}", b, e))?;
     
     let ext = if cfg!(target_os = "windows") { ".exe" } else { "" };
     let allowed_files = [
@@ -96,13 +96,13 @@ pub fn get_default_art_url() -> String {
 #[tauri::command]
 pub fn update_default_artwork(b64_data: String) -> bool {
     let b64 = if b64_data.contains(',') { b64_data.split(',').nth(1).unwrap() } else { &b64_data };
-    general_purpose::STANDARD.decode(b64).ok().map(|bytes| force_save_as_png(&bytes, &get_base_dir().join("userfiles/default_art.png"))).unwrap_or(false)
+    general_purpose::STANDARD.decode(b64).ok().map(|bytes| force_save_as_png(&bytes, &resolve_user_path("userfiles/default_art.png"))).unwrap_or(false)
 }
 
 // ★ 初期値に戻すボタン押下時、バイナリ埋め込みデータから上書き復元
 #[tauri::command]
 pub fn reset_default_artwork() -> bool {
-    let default_art_path = get_base_dir().join("userfiles/default_art.png");
+    let default_art_path = resolve_user_path("userfiles/default_art.png");
     safe_write_file(&default_art_path, crate::core::utils::DEFAULT_APP_ICON_BYTES).is_ok()
 }
 
@@ -155,8 +155,8 @@ async fn fetch_video_info_internal(url: &str) -> Result<Value, String> {
     let url_string = url.to_string();
     tokio::task::spawn_blocking(move || {
         let ext = if cfg!(target_os = "windows") { ".exe" } else { "" };
-        let exe_path = get_base_dir().join(format!("userfiles/bin/yt-dlp{}", ext));
-        let bin_dir = get_base_dir().join("userfiles/bin");
+        let bin_dir = resolve_user_path("userfiles/bin");
+        let exe_path = bin_dir.join(format!("yt-dlp{}", ext));
         
         let mut cmd = std::process::Command::new(exe_path);
         cmd.args(&[
@@ -227,15 +227,15 @@ pub async fn download_and_save_music(app: AppHandle, mut data: serde_json::Map<S
     verify_tool_executable("ffmpeg")?;
 
     let base = get_base_dir();
-    let bin = base.join("userfiles/bin");
-    let music_dir = base.join("library/music");
-    let images_dir = base.join("library/images");
-    let userfiles_dir = base.join("userfiles");
+    let bin = join_rel_path(&base, "userfiles/bin");
+    let music_dir = join_rel_path(&base, "library/music");
+    let images_dir = join_rel_path(&base, "library/images");
+    let userfiles_dir = join_rel_path(&base, "userfiles");
 
-    let _ = ensure_dir_writable(&userfiles_dir);
-    let _ = ensure_dir_writable(&bin);
-    let _ = ensure_dir_writable(&music_dir);
-    let _ = ensure_dir_writable(&images_dir);
+    ensure_dir_writable(&userfiles_dir).map_err(|e| format!("userfilesフォルダの作成に失敗しました: {}", e))?;
+    ensure_dir_writable(&bin).map_err(|e| format!("binフォルダの作成に失敗しました: {}", e))?;
+    ensure_dir_writable(&music_dir).map_err(|e| format!("musicフォルダの作成に失敗しました: {}", e))?;
+    ensure_dir_writable(&images_dir).map_err(|e| format!("imagesフォルダの作成に失敗しました: {}", e))?;
 
     let url = data.get("video_url").and_then(|v| v.as_str()).ok_or("No URL")?.to_string();
     let f_id: String = rng().sample_iter(&Alphanumeric).take(32).map(char::from).collect();
@@ -248,20 +248,20 @@ pub async fn download_and_save_music(app: AppHandle, mut data: serde_json::Map<S
 
     let out = tokio::task::spawn_blocking(move || {
         let ext = if cfg!(target_os = "windows") { ".exe" } else { "" };
+        let output_template = music_dir_clone.join(format!("{}.%(ext)s", f_id_clone));
         let mut cmd = std::process::Command::new(bin_clone.join(format!("yt-dlp{}", ext)));
-        cmd.args(&[
-            "--add-header", "Accept-Language:ja-JP",
-            "--extractor-args", "youtube:lang=ja",
-            "--ffmpeg-location", bin_clone.to_str().unwrap(),
-            "--no-playlist", 
-            "--no-cache-dir",
-            "--extract-audio", 
-            "--audio-format", "mp3", 
-            "--audio-quality", "0", 
-            "-o", 
-            music_dir_clone.join(format!("{}.%(ext)s", f_id_clone)).to_str().unwrap(), 
-            &url_for_download
-        ]);
+        cmd.args(&["--add-header", "Accept-Language:ja-JP", "--extractor-args", "youtube:lang=ja", "--ffmpeg-location"])
+            .arg(&bin_clone)
+            .args(&[
+                "--no-playlist",
+                "--no-cache-dir",
+                "--extract-audio",
+                "--audio-format", "mp3",
+                "--audio-quality", "0",
+                "-o",
+            ])
+            .arg(&output_template)
+            .arg(&url_for_download);
 
         cmd.current_dir(&music_dir_clone);
 
@@ -325,7 +325,7 @@ pub async fn download_and_save_music(app: AppHandle, mut data: serde_json::Map<S
         let ir_for_img = ir.clone();
         
         let success = tokio::task::spawn_blocking(move || {
-            force_save_as_png(&by, &base_for_img.join(&ir_for_img))
+            force_save_as_png(&by, &join_rel_path(&base_for_img, &ir_for_img))
         }).await.map_err(|e| e.to_string())?;
         
         if success { i_rel = ir; }
@@ -340,7 +340,7 @@ pub async fn download_and_save_music(app: AppHandle, mut data: serde_json::Map<S
     }
     
     let m_rel = format!("library/music/{}.mp3", f_id);
-    let abs_m_path = base.join(&m_rel);
+    let abs_m_path = join_rel_path(&base, &m_rel);
     ensure_file_writable(&abs_m_path);
 
     data.insert("musicFilename".into(), m_rel.clone().into());
@@ -355,7 +355,7 @@ pub async fn download_and_save_music(app: AppHandle, mut data: serde_json::Map<S
     update_mp3_tags_from_song_map(&data);
 
     db.push(data.clone()); 
-    let _ = save_db(&db); 
+    save_db(&db)?; 
 
     trigger_background_sync(app, true, false);
 
@@ -365,9 +365,9 @@ pub async fn download_and_save_music(app: AppHandle, mut data: serde_json::Map<S
 #[tauri::command]
 pub async fn save_music_data(app: AppHandle, mut data: serde_json::Map<String, Value>, state: State<'_, AppState>) -> Result<bool, String> {
     let base = get_base_dir();
-    let _ = ensure_dir_writable(&base.join("userfiles"));
-    let _ = ensure_dir_writable(&base.join("library/music"));
-    let _ = ensure_dir_writable(&base.join("library/images"));
+    ensure_dir_writable(&join_rel_path(&base, "userfiles")).map_err(|e| format!("userfilesフォルダの作成に失敗しました: {}", e))?;
+    ensure_dir_writable(&join_rel_path(&base, "library/music")).map_err(|e| format!("musicフォルダの作成に失敗しました: {}", e))?;
+    ensure_dir_writable(&join_rel_path(&base, "library/images")).map_err(|e| format!("imagesフォルダの作成に失敗しました: {}", e))?;
 
     let f_id: String = rng().sample_iter(&Alphanumeric).take(32).map(char::from).collect();
     let base_clone = base.clone();
@@ -383,19 +383,22 @@ pub async fn save_music_data(app: AppHandle, mut data: serde_json::Map<String, V
             let b64_clean = if music_data_b64.contains(',') { music_data_b64.split(',').nth(1).unwrap() } else { music_data_b64 };
             let bytes = general_purpose::STANDARD.decode(b64_clean).map_err(|e| e.to_string())?;
             if let Some(name) = data_clone.get("music_name").and_then(|v| v.as_str()) {
-                if let Some(e) = std::path::Path::new(name).extension().and_then(|e| e.to_str()) { ext_inner = e.to_string(); }
+                if let Some(e) = std::path::Path::new(name).extension().and_then(|e| e.to_str()) {
+                    if !e.is_empty() {
+                        ext_inner = e.to_string();
+                    }
+                }
             }
             rel_music_path = format!("library/music/{}.{}", f_id_clone, ext_inner);
-            let abs_path = base_clone.join(&rel_music_path);
-            ensure_file_writable(&abs_path);
-            fs::write(&abs_path, bytes).map_err(|e| e.to_string())?;
+            let abs_path = join_rel_path(&base_clone, &rel_music_path);
+            safe_write_file(&abs_path, &bytes)?;
         }
 
         if let Some(artwork_data) = data_clone.get("artwork_data").and_then(|v| v.as_str()) {
             let b64_clean = if artwork_data.contains(',') { artwork_data.split(',').nth(1).unwrap() } else { artwork_data };
             if let Ok(bytes) = general_purpose::STANDARD.decode(b64_clean) {
                 let img_path = format!("library/images/{}.png", f_id_clone);
-                if force_save_as_png(&bytes, &base_clone.join(&img_path)) {
+                if force_save_as_png(&bytes, &join_rel_path(&base_clone, &img_path)) {
                     rel_img_path = img_path;
                 }
             }
@@ -433,7 +436,7 @@ pub async fn save_music_data(app: AppHandle, mut data: serde_json::Map<String, V
     update_mp3_tags_from_song_map(&data);
 
     db_guard.push(data);
-    let _ = save_db(&db_guard);
+    save_db(&db_guard)?;
 
     trigger_background_sync(app, true, false);
 
@@ -460,8 +463,8 @@ pub async fn fetch_youtube_playlist(url: String) -> Result<Value, String> {
 
     tokio::task::spawn_blocking(move || {
         let ext = if cfg!(target_os = "windows") { ".exe" } else { "" };
-        let exe = get_base_dir().join(format!("userfiles/bin/yt-dlp{}", ext));
-        let bin_dir = get_base_dir().join("userfiles/bin");
+        let bin_dir = resolve_user_path("userfiles/bin");
+        let exe = bin_dir.join(format!("yt-dlp{}", ext));
         
         let mut cmd = std::process::Command::new(exe);
         cmd.args(&[
@@ -581,7 +584,7 @@ pub async fn search_lyrics_online(title: String, artist: String) -> Result<Value
 #[tauri::command]
 pub async fn check_tools_status() -> Result<Value, String> {
     tokio::task::spawn_blocking(|| {
-        let b = get_base_dir().join("userfiles/bin");
+        let b = resolve_user_path("userfiles/bin");
         let ext = if cfg!(target_os = "windows") { ".exe" } else { "" };
         Ok(serde_json::json!({
             "yt-dlp": b.join(format!("yt-dlp{}", ext)).exists(), 

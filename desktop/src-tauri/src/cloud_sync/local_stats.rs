@@ -4,7 +4,7 @@ use crate::server::SharedAuthState;
 use std::fs;
 use std::collections::HashMap;
 use chrono::Local;
-use crate::utils::{get_base_dir, safe_write_file, check_and_reload_db_if_needed};
+use crate::utils::{resolve_user_path, safe_write_file, check_and_reload_db_if_needed};
 use crate::AppState;
 use crate::cmd_cloud_sync::auth::{get_saved_cloud_sid, get_system_model_and_os};
 use crate::cmd_cloud_sync::api_history::send_single_work_history_to_cloud;
@@ -40,8 +40,7 @@ pub async fn record_work_session(
             }
         }
     } else {
-        let base = get_base_dir();
-        let w_path = base.join("userfiles/work_history.json");
+        let w_path = resolve_user_path("userfiles/work_history.json");
         let mut w_list: Vec<Value> = fs::read_to_string(&w_path)
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
@@ -62,7 +61,7 @@ pub async fn record_work_session(
 
 #[tauri::command]
 pub fn get_local_work_history() -> Value {
-    let w_path = get_base_dir().join("userfiles/work_history.json");
+    let w_path = resolve_user_path("userfiles/work_history.json");
     if let Ok(data) = fs::read_to_string(&w_path) {
         if let Ok(mut list) = serde_json::from_str::<Vec<Value>>(&data) {
             list.reverse();
@@ -76,7 +75,7 @@ pub fn get_local_work_history() -> Value {
 pub fn get_local_play_statistics(state: State<'_, AppState>) -> Value {
     check_and_reload_db_if_needed(&state);
 
-    let h_path = get_base_dir().join("userfiles/history.json");
+    let h_path = resolve_user_path("userfiles/history.json");
     let mut history_list = Vec::new();
     if let Ok(data) = fs::read_to_string(&h_path) {
         if let Ok(mut h) = serde_json::from_str::<Vec<Value>>(&data) {

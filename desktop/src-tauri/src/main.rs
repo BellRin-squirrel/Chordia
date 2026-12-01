@@ -22,7 +22,7 @@ use std::sync::Arc;
 use tokio::sync::{Mutex, Semaphore};
 use tauri::{Manager, Emitter, AppHandle, WebviewUrl, WebviewWindowBuilder};
 use std::collections::HashMap;
-use core::utils::{load_playlists_master, load_lufs_cache, save_lufs_cache, get_base_dir, load_db_with_progress, update_db_mtime, update_playlists_mtime, init_default_assets};
+use core::utils::{load_playlists_master, load_lufs_cache, save_lufs_cache, resolve_user_path, load_db_with_progress, update_db_mtime, update_playlists_mtime, init_default_assets};
 use cloud_sync::trigger_background_sync;
 
 #[cfg(target_os = "macos")]
@@ -40,8 +40,7 @@ pub struct AppState {
 
 #[tauri::command]
 fn resolve_path(rel_path: String) -> Result<String, String> {
-    let normalized = crate::core::utils::normalize_rel_path(&rel_path);
-    let abs_path = crate::core::utils::get_base_dir().join(&normalized);
+    let abs_path = crate::core::utils::resolve_user_path(&rel_path);
     Ok(abs_path.to_string_lossy().to_string())
 }
 
@@ -241,7 +240,7 @@ fn main() {
             let app_handle_for_lufs = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 let ext = if cfg!(target_os = "windows") { ".exe" } else { "" };
-                let ffmpeg_path = get_base_dir().join(format!("userfiles/bin/ffmpeg{}", ext));
+                let ffmpeg_path = resolve_user_path(&format!("userfiles/bin/ffmpeg{}", ext));
                 let semaphore = Arc::new(Semaphore::new(2)); 
                 
                 loop {
@@ -274,7 +273,7 @@ fn main() {
                     for rel_path in targets_to_calc {
                         let semaphore_clone = semaphore.clone();
                         let ffmpeg = ffmpeg_path.clone();
-                        let abs_path = get_base_dir().join(crate::core::utils::normalize_rel_path(&rel_path));
+                        let abs_path = resolve_user_path(&rel_path);
                         let path_key = rel_path.clone();
 
                         handles.push(tokio::spawn(async move {
@@ -283,7 +282,9 @@ fn main() {
                             
                             if abs_path.exists() {
                                 let mut std_cmd = std::process::Command::new(&ffmpeg);
-                                std_cmd.args(&["-hide_banner", "-nostdin", "-i", abs_path.to_str().unwrap(), "-af", "ebur128", "-f", "null", "-"]);
+                                std_cmd.args(&["-hide_banner", "-nostdin", "-i"])
+                                    .arg(&abs_path)
+                                    .args(&["-af", "ebur128", "-f", "null", "-"]);
                                 #[cfg(target_os = "windows")]
                                 {
                                     use std::os::windows::process::CommandExt;

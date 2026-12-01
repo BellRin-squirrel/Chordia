@@ -139,8 +139,18 @@ pub async fn make_window_square(app: tauri::AppHandle, width_is_master: bool) ->
 
 #[tauri::command]
 pub fn show_in_explorer(path: String) -> Result<(), String> {
-    let normalized = crate::core::utils::normalize_rel_path(&path);
-    let abs_path = crate::core::utils::get_base_dir().join(&normalized);
+    let raw_path = std::path::Path::new(&path);
+    let mut abs_path = if raw_path.is_absolute() {
+        raw_path.to_path_buf()
+    } else {
+        crate::core::utils::resolve_user_path(&path)
+    };
+
+    if abs_path.exists() {
+        if let Ok(canon) = std::fs::canonicalize(&abs_path) {
+            abs_path = crate::core::utils::strip_windows_verbatim_prefix(&canon);
+        }
+    }
 
     #[cfg(target_os = "windows")]
     {

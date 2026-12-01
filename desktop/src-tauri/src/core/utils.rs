@@ -1,4 +1,5 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::fs;
 use serde_json::Value;
 use image::load_from_memory;
@@ -12,26 +13,143 @@ use std::os::unix::fs::PermissionsExt;
 
 use crate::AppState;
 
+const APP_IDENTIFIER: &str = "com.bellrin.chordia";
+
 // ★ プログラムのバイナリ内に初期画像を直接埋め込む
 pub const DEFAULT_APP_ICON_BYTES: &[u8] = include_bytes!("../../../app/icon/Chordia.png");
 
-pub fn get_base_dir() -> PathBuf {
-    let mut path = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    if cfg!(debug_assertions) {
-        let mut temp = path.clone();
-        loop {
-            if temp.join("app").exists() {
-                path = temp;
-                break;
-            }
-            if !temp.pop() {
-                break;
+fn is_per_user_install_dir(dir: &Path) -> bool {
+    let dir_lower = dir.to_string_lossy().to_lowercase();
+    #[cfg(target_os = "windows")]
+    {
+        if dir_lower.contains("windowsapps")
+            || dir_lower.contains(r"\program files\")
+            || dir_lower.ends_with(r"\program files")
+            || dir_lower.contains(r"\program files (x86)\")
+            || dir_lower.ends_with(r"\program files (x86)")
+        {
+            return false;
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if dir_lower.starts_with("/applications/")
+            || dir_lower.starts_with("/system/")
+            || dir_lower.starts_with("/usr/")
+        {
+            return false;
+        }
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        if dir_lower.starts_with("/usr/") || dir_lower.starts_with("/opt/") {
+            return false;
+        }
+    }
+
+    let user_roots = [dirs::data_local_dir(), dirs::data_dir(), dirs::home_dir()];
+    user_roots.into_iter().flatten().any(|root| dir.starts_with(&root))
+}
+
+fn copy_missing_dir_recursive(src: &Path, dst: &Path) {
+    if !src.exists() || !src.is_dir() {
+        return;
+    }
+    let _ = ensure_dir_writable(dst);
+    if let Ok(entries) = fs::read_dir(src) {
+        for entry in entries.filter_map(|e| e.ok()) {
+            let src_path = entry.path();
+            let dst_path = dst.join(entry.file_name());
+            if src_path.is_dir() {
+                copy_missing_dir_recursive(&src_path, &dst_path);
+            } else if src_path.is_file() && !dst_path.exists() {
+                if fs::copy(&src_path, &dst_path).is_ok() {
+                    ensure_file_writable(&dst_path);
+                }
             }
         }
-    } else if let Ok(exe_path) = std::env::current_exe() {
-        if let Some(parent) = exe_path.parent() { return parent.to_path_buf(); }
     }
-    path
+}
+
+fn migrate_legacy_exe_dir_data(target_dir: &Path) {
+    let target_userfiles = target_dir.join("userfiles");
+    if target_userfiles.join("music.json").exists() || target_userfiles.join("settings.ini").exists() {
+        return;
+    }
+
+    let exe_dir = match std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())) {
+        Some(d) => d,
+        None => return,
+    };
+
+    if exe_dir == target_dir || !is_per_user_install_dir(&exe_dir) {
+        return;
+    }
+
+    let legacy_userfiles = exe_dir.join("userfiles");
+    if !legacy_userfiles.join("music.json").exists() && !legacy_userfiles.join("settings.ini").exists() {
+        return;
+    }
+
+    for folder in ["userfiles", "library"] {
+        let src = exe_dir.join(folder);
+        let dst = target_dir.join(folder);
+        if src.exists() {
+            if !dst.exists() {
+                if fs::rename(&src, &dst).is_err() {
+                    copy_missing_dir_recursive(&src, &dst);
+                }
+            } else {
+                copy_missing_dir_recursive(&src, &dst);
+            }
+        }
+    }
+
+    let legacy_lang = exe_dir.join("lang");
+    if legacy_lang.exists() {
+        copy_missing_dir_recursive(&legacy_lang, &target_dir.join("lang"));
+    }
+}
+
+fn resolve_release_base_dir() -> PathBuf {
+    let app_data_dir = dirs::data_local_dir()
+        .or_else(dirs::data_dir)
+        .or_else(|| dirs::home_dir().map(|h| h.join(".local").join("share")))
+        .map(|d| d.join(APP_IDENTIFIER));
+
+    match app_data_dir {
+        Some(dir) => dir,
+        None => std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|parent| parent.to_path_buf()))
+            .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))),
+    }
+}
+
+pub fn get_base_dir() -> PathBuf {
+    static BASE_DIR: OnceLock<PathBuf> = OnceLock::new();
+    BASE_DIR
+        .get_or_init(|| {
+            if cfg!(debug_assertions) {
+                let mut temp = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+                loop {
+                    if temp.join("app").exists() {
+                        return temp;
+                    }
+                    if !temp.pop() {
+                        break;
+                    }
+                }
+            }
+
+            let target_dir = resolve_release_base_dir();
+            let _ = ensure_dir_writable(&target_dir);
+            if !cfg!(debug_assertions) {
+                migrate_legacy_exe_dir_data(&target_dir);
+            }
+            target_dir
+        })
+        .clone()
 }
 
 pub fn ensure_dir_writable<P: AsRef<std::path::Path>>(path: P) -> std::io::Result<()> {
@@ -92,13 +210,45 @@ pub fn init_default_assets() {
 pub fn normalize_rel_path(rel_path: &str) -> String {
     if rel_path.is_empty() { return "".to_string(); }
     let clean = rel_path.replace('\\', "/");
-    clean.split('/').filter(|s| !s.is_empty()).collect::<Vec<_>>().join("/")
+    clean
+        .split('/')
+        .filter(|s| !s.is_empty() && *s != "." && *s != "..")
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+pub fn join_rel_path<P: AsRef<Path>>(base: P, rel_path: &str) -> PathBuf {
+    let normalized = normalize_rel_path(rel_path);
+    let mut result = base.as_ref().to_path_buf();
+    if !normalized.is_empty() {
+        for part in normalized.split('/') {
+            result.push(part);
+        }
+    }
+    result
+}
+
+pub fn resolve_user_path(rel_path: &str) -> PathBuf {
+    join_rel_path(get_base_dir(), rel_path)
+}
+
+pub fn strip_windows_verbatim_prefix(path: &Path) -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        let s = path.to_string_lossy();
+        if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{}", rest));
+        }
+        if let Some(rest) = s.strip_prefix(r"\\?\") {
+            return PathBuf::from(rest);
+        }
+    }
+    path.to_path_buf()
 }
 
 pub fn get_asset_url(rel_path: &str) -> String {
     if rel_path.is_empty() { return "".to_string(); }
-    let normalized_path = normalize_rel_path(rel_path);
-    let path = get_base_dir().join(&normalized_path);
+    let path = resolve_user_path(rel_path);
     if !path.exists() { return "".to_string(); }
     let abs_path = path.to_string_lossy().to_string();
     let encoded = urlencoding::encode(&abs_path);
@@ -109,8 +259,7 @@ pub fn get_asset_url(rel_path: &str) -> String {
 }
 
 pub fn load_db() -> Vec<serde_json::Map<String, Value>> {
-    let base = get_base_dir();
-    let path = base.join("userfiles/music.json");
+    let path = resolve_user_path("userfiles/music.json");
     if !path.exists() { return Vec::new(); }
     let data = fs::read_to_string(&path).unwrap_or_default();
     let mut db: Vec<serde_json::Map<String, Value>> = serde_json::from_str(&data).unwrap_or_else(|_| Vec::new());
@@ -146,8 +295,7 @@ pub fn load_db_with_progress(app: &tauri::AppHandle) -> Vec<serde_json::Map<Stri
         "percent": 10
     }));
 
-    let base = get_base_dir();
-    let path = base.join("userfiles/music.json");
+    let path = resolve_user_path("userfiles/music.json");
     if !path.exists() {
         let _ = app.emit("splash_progress", serde_json::json!({
             "status_code": "initial_ready",
@@ -215,14 +363,13 @@ pub fn save_db(db: &Vec<serde_json::Map<String, Value>>) -> Result<(), String> {
     for item in db_to_save.iter_mut() {
         item.remove("duration"); item.remove("imageData"); item.remove("streamUrl");
     }
-    let path = get_base_dir().join("userfiles/music.json");
+    let path = resolve_user_path("userfiles/music.json");
     let data = serde_json::to_string_pretty(&db_to_save).map_err(|e| e.to_string())?;
     safe_write_file(&path, data.as_bytes())
 }
 
 pub fn check_and_reload_db_if_needed(state: &AppState) {
-    let base = get_base_dir();
-    let path = base.join("userfiles/music.json");
+    let path = resolve_user_path("userfiles/music.json");
     if let Ok(meta) = fs::metadata(&path) {
         if let Ok(mtime) = meta.modified() {
             let mut last_mtime_guard = state.db_mtime.lock().unwrap();
@@ -242,8 +389,7 @@ pub fn check_and_reload_db_if_needed(state: &AppState) {
 }
 
 pub fn check_and_reload_playlists_if_needed(state: &AppState) {
-    let base = get_base_dir();
-    let path = base.join("userfiles/playlist.json");
+    let path = resolve_user_path("userfiles/playlist.json");
     if let Ok(meta) = fs::metadata(&path) {
         if let Ok(mtime) = meta.modified() {
             let mut last_mtime_guard = state.playlists_mtime.lock().unwrap();
@@ -263,8 +409,7 @@ pub fn check_and_reload_playlists_if_needed(state: &AppState) {
 }
 
 pub fn update_db_mtime(state: &AppState) {
-    let base = get_base_dir();
-    let path = base.join("userfiles/music.json");
+    let path = resolve_user_path("userfiles/music.json");
     if let Ok(meta) = fs::metadata(&path) {
         if let Ok(mtime) = meta.modified() {
             let mut last_mtime_guard = state.db_mtime.lock().unwrap();
@@ -274,8 +419,7 @@ pub fn update_db_mtime(state: &AppState) {
 }
 
 pub fn update_playlists_mtime(state: &AppState) {
-    let base = get_base_dir();
-    let path = base.join("userfiles/playlist.json");
+    let path = resolve_user_path("userfiles/playlist.json");
     if let Ok(meta) = fs::metadata(&path) {
         if let Ok(mtime) = meta.modified() {
             let mut last_mtime_guard = state.playlists_mtime.lock().unwrap();
@@ -290,8 +434,7 @@ pub fn update_mp3_tags_from_song_map(song: &serde_json::Map<String, Value>) {
         _ => return,
     };
 
-    let norm_path = normalize_rel_path(rel_music_path);
-    let abs_music_path = get_base_dir().join(&norm_path);
+    let abs_music_path = resolve_user_path(rel_music_path);
 
     if !abs_music_path.exists() {
         return;
@@ -363,7 +506,7 @@ pub fn update_mp3_tags_from_song_map(song: &serde_json::Map<String, Value>) {
             && !rel_img_path.contains("default.png") 
         {
             let norm_img = normalize_rel_path(rel_img_path);
-            let abs_img_path = get_base_dir().join(&norm_img);
+            let abs_img_path = resolve_user_path(&norm_img);
             if abs_img_path.exists() {
                 if let Ok(img_bytes) = fs::read(&abs_img_path) {
                     tag.remove("APIC");
@@ -383,20 +526,20 @@ pub fn update_mp3_tags_from_song_map(song: &serde_json::Map<String, Value>) {
 }
 
 pub fn load_playlists_master() -> Vec<Value> {
-    let path = get_base_dir().join("userfiles/playlist.json");
+    let path = resolve_user_path("userfiles/playlist.json");
     if !path.exists() { return Vec::new(); }
     fs::read_to_string(&path).ok().and_then(|d| serde_json::from_str(&d).ok()).unwrap_or_default()
 }
 
 pub fn save_playlists_master(playlists: &[Value]) {
-    let path = get_base_dir().join("userfiles/playlist.json");
+    let path = resolve_user_path("userfiles/playlist.json");
     if let Ok(data) = serde_json::to_string_pretty(playlists) {
         let _ = safe_write_file(&path, data.as_bytes());
     }
 }
 
 pub fn load_lufs_cache() -> HashMap<String, f32> {
-    let path = get_base_dir().join("userfiles/lufs_cache.json");
+    let path = resolve_user_path("userfiles/lufs_cache.json");
     if !path.exists() { return HashMap::new(); }
     fs::read_to_string(&path)
         .ok()
@@ -405,7 +548,7 @@ pub fn load_lufs_cache() -> HashMap<String, f32> {
 }
 
 pub fn save_lufs_cache(cache: &HashMap<String, f32>) {
-    let path = get_base_dir().join("userfiles/lufs_cache.json");
+    let path = resolve_user_path("userfiles/lufs_cache.json");
     if let Ok(data) = serde_json::to_string_pretty(cache) {
         let _ = safe_write_file(&path, data.as_bytes());
     }
@@ -441,8 +584,7 @@ pub fn match_search(item: &serde_json::Map<String, Value>, query: &str) -> bool 
 
 pub fn get_duration_str(path_val: Option<&Value>) -> String {
     if let Some(rel_path) = path_val.and_then(|v| v.as_str()) {
-        let normalized = normalize_rel_path(rel_path);
-        let abs_path = get_base_dir().join(&normalized);
+        let abs_path = resolve_user_path(rel_path);
         if let Ok(duration) = mp3_duration::from_path(&abs_path) {
             let secs = duration.as_secs();
             return format!("{}:{:02}", secs / 60, secs % 60);
@@ -495,4 +637,74 @@ pub fn evaluate_smart_rules(song: &serde_json::Map<String, Value>, rule: &Value)
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_normalize_rel_path_strips_traversal_and_normalizes_separators() {
+        assert_eq!(normalize_rel_path(""), "");
+        assert_eq!(normalize_rel_path(r"library\music\song.mp3"), "library/music/song.mp3");
+        assert_eq!(normalize_rel_path("/userfiles//playlist/../music.json"), "userfiles/playlist/music.json");
+        assert_eq!(normalize_rel_path("./library/images/art.png"), "library/images/art.png");
+    }
+
+    #[test]
+    fn test_join_rel_path_uses_native_separators() {
+        let base = PathBuf::from("chordia_base");
+        let joined = join_rel_path(&base, "library/music/test.mp3");
+        let expected = base.join("library").join("music").join("test.mp3");
+        assert_eq!(joined, expected);
+        #[cfg(target_os = "windows")]
+        assert!(!joined.to_string_lossy().contains('/'));
+    }
+
+    #[test]
+    fn test_release_base_dir_is_per_user_app_data() {
+        let dir = resolve_release_base_dir();
+        assert_eq!(dir.file_name().and_then(|n| n.to_str()), Some(APP_IDENTIFIER));
+        if let Some(local_data) = dirs::data_local_dir() {
+            assert_eq!(dir, local_data.join(APP_IDENTIFIER));
+        }
+    }
+
+    #[test]
+    fn test_system_install_dirs_not_treated_as_per_user() {
+        #[cfg(target_os = "windows")]
+        {
+            assert!(!is_per_user_install_dir(Path::new(r"C:\Program Files\Chordia")));
+            assert!(!is_per_user_install_dir(Path::new(r"C:\Program Files\WindowsApps\BellRin.Chordia_5.0.1.0_x64__abc")));
+            if let Some(local_data) = dirs::data_local_dir() {
+                assert!(is_per_user_install_dir(&local_data.join("Chordia")));
+            }
+        }
+        #[cfg(target_os = "macos")]
+        {
+            assert!(!is_per_user_install_dir(Path::new("/Applications/Chordia.app/Contents/MacOS")));
+            if let Some(home) = dirs::home_dir() {
+                assert!(is_per_user_install_dir(&home.join("Applications/Chordia.app/Contents/MacOS")));
+            }
+        }
+    }
+
+    #[test]
+    fn test_strip_windows_verbatim_prefix() {
+        #[cfg(target_os = "windows")]
+        {
+            assert_eq!(
+                strip_windows_verbatim_prefix(Path::new(r"\\?\C:\Users\Test\song.mp3")),
+                PathBuf::from(r"C:\Users\Test\song.mp3")
+            );
+            assert_eq!(
+                strip_windows_verbatim_prefix(Path::new(r"\\?\UNC\server\share\song.mp3")),
+                PathBuf::from(r"\\server\share\song.mp3")
+            );
+        }
+        assert_eq!(
+            strip_windows_verbatim_prefix(Path::new("normal/path")),
+            PathBuf::from("normal/path")
+        );
+    }
 }

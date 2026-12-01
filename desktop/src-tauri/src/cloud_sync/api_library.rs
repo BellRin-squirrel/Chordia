@@ -3,7 +3,7 @@ use tauri::Manager;
 use tauri::{AppHandle, State};
 use crate::server::SharedAuthState;
 use std::fs;
-use crate::utils::{get_base_dir, check_and_reload_db_if_needed, check_and_reload_playlists_if_needed, load_playlists_master};
+use crate::utils::{get_base_dir, join_rel_path, resolve_user_path, check_and_reload_db_if_needed, check_and_reload_playlists_if_needed, load_playlists_master};
 use crate::AppState;
 use crate::cmd_cloud_sync::auth::get_saved_cloud_sid;
 
@@ -122,7 +122,7 @@ pub async fn sync_all_local_playlists_to_cloud(
                 }));
             } else {
                 let mut musics = Vec::new();
-                let p_file = base.join(format!("userfiles/playlist/{}.json", pl_id));
+                let p_file = join_rel_path(&base, &format!("userfiles/playlist/{}.json", pl_id));
                 if p_file.exists() {
                     if let Ok(data) = fs::read_to_string(&p_file) {
                         if let Ok(file_list) = serde_json::from_str::<Vec<String>>(&data) {
@@ -286,7 +286,7 @@ pub fn trigger_background_sync(app_handle: AppHandle, sync_music: bool, sync_pla
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
 
-        let auth_file_path = get_base_dir().join("userfiles/sync_auth.json");
+        let auth_file_path = resolve_user_path("userfiles/sync_auth.json");
         let mut is_logged_in = false;
         if auth_file_path.exists() {
             if let Ok(content) = fs::read_to_string(&auth_file_path) {

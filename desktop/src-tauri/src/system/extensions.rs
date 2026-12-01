@@ -2,12 +2,12 @@ use serde_json::Value;
 use tauri::{AppHandle, Emitter};
 use std::fs;
 use std::io::Read;
-use crate::core::utils::{get_base_dir, ensure_dir_writable, ensure_file_writable};
+use crate::core::utils::{resolve_user_path, ensure_dir_writable, ensure_file_writable};
 
 #[tauri::command]
 pub async fn check_tool_updates() -> Result<Value, String> {
     tokio::task::spawn_blocking(move || {
-        let base = get_base_dir().join("userfiles/bin");
+        let base = resolve_user_path("userfiles/bin");
         let mut results = serde_json::Map::new();
 
         let ext = if cfg!(target_os = "windows") { ".exe" } else { "" };
@@ -94,7 +94,7 @@ pub async fn check_tool_updates() -> Result<Value, String> {
 #[tauri::command]
 pub async fn install_tool(tool_name: String, app: AppHandle) -> Result<(), String> {
     tokio::task::spawn_blocking(move || {
-        let base_dir = get_base_dir().join("userfiles/bin");
+        let base_dir = resolve_user_path("userfiles/bin");
         ensure_dir_writable(&base_dir).map_err(|e| format!("ディレクトリ権限取得エラー: {}", e))?;
         
         let url = match tool_name.as_str() {
@@ -200,11 +200,11 @@ pub async fn install_tool(tool_name: String, app: AppHandle) -> Result<(), Strin
             }
 
             let mut cmd = std::process::Command::new("tar");
-            cmd.args(&["-xzf", temp_tgz_path.to_str().unwrap(), "-C", base_dir.to_str().unwrap()]);
+            cmd.arg("-xzf").arg(&temp_tgz_path).arg("-C").arg(&base_dir);
             let _ = cmd.output();
 
             if extracted_binary.exists() {
-                let _ = fs::rename(&extracted_binary, &exe_path);
+                fs::rename(&extracted_binary, &exe_path).map_err(|e| format!("展開バイナリの配置に失敗しました: {}", e))?;
             }
             let _ = fs::remove_file(temp_tgz_path);
         } else if url.ends_with(".zip") || tool_name == "ffmpeg" {
@@ -233,7 +233,7 @@ pub async fn install_tool(tool_name: String, app: AppHandle) -> Result<(), Strin
                     let mut out = fs::File::create(&temp_extracted_path).map_err(|e| e.to_string())?;
                     std::io::copy(&mut file, &mut out).map_err(|e| e.to_string())?;
                     drop(out);
-                    let _ = fs::rename(&temp_extracted_path, &exe_path);
+                    fs::rename(&temp_extracted_path, &exe_path).map_err(|e| format!("展開バイナリの配置に失敗しました: {}", e))?;
                     extracted = true;
                     break;
                 }
@@ -251,7 +251,7 @@ pub async fn install_tool(tool_name: String, app: AppHandle) -> Result<(), Strin
             }
 
             fs::write(&temp_bin_path, data).map_err(|e| e.to_string())?;
-            let _ = fs::rename(&temp_bin_path, &exe_path);
+            fs::rename(&temp_bin_path, &exe_path).map_err(|e| format!("バイナリの配置に失敗しました: {}", e))?;
         }
 
         #[cfg(unix)]

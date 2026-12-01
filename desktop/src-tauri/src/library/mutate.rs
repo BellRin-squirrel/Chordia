@@ -6,7 +6,7 @@ use base64::{Engine as _, engine::general_purpose};
 use tauri::{AppHandle, State};
 
 use crate::AppState;
-use crate::utils::{get_base_dir, normalize_rel_path, get_asset_url, force_save_as_png, save_db, save_lufs_cache, update_mp3_tags_from_song_map};
+use crate::utils::{get_base_dir, join_rel_path, resolve_user_path, get_asset_url, force_save_as_png, save_db, save_lufs_cache, update_mp3_tags_from_song_map};
 use crate::cmd_cloud_sync::trigger_background_sync;
 
 #[tauri::command]
@@ -35,7 +35,7 @@ pub fn update_song_artwork_by_id(app: AppHandle, music_filename: String, new_art
     if let Some(target) = db.iter_mut().find(|i| i.get("musicFilename").and_then(|v| v.as_str()) == Some(&music_filename)) {
         if let Some(old) = target.get("imageFilename").and_then(|v| v.as_str()) { 
             if !old.contains("default_art.png") && !old.contains("Chordia.png") && !old.contains("default.png") { 
-                let _ = fs::remove_file(get_base_dir().join(normalize_rel_path(old))); 
+                let _ = fs::remove_file(resolve_user_path(old)); 
             } 
         }
         if remove {
@@ -47,7 +47,7 @@ pub fn update_song_artwork_by_id(app: AppHandle, music_filename: String, new_art
             let path = format!("library/images/{}.png", f_id);
             let b64c = if b64.contains(',') { b64.split(',').nth(1).unwrap() } else { &b64 };
             if let Ok(bytes) = general_purpose::STANDARD.decode(b64c) {
-                if force_save_as_png(&bytes, &get_base_dir().join(&path)) { 
+                if force_save_as_png(&bytes, &resolve_user_path(&path)) { 
                     target.insert("imageFilename".into(), path.clone().into());
                     target.insert("imageData".into(), get_asset_url(&path).into());
                 } else { return false; }
@@ -69,14 +69,14 @@ pub fn delete_song_by_id(app: AppHandle, music_filename: String, state: State<'_
     if let Some(pos) = db.iter().position(|i| i.get("musicFilename").and_then(|v| v.as_str()) == Some(&music_filename)) {
         let i = db.remove(pos);
         if let Some(p) = i.get("musicFilename").and_then(|v| v.as_str()) { 
-            let _ = fs::remove_file(get_base_dir().join(normalize_rel_path(p))); 
+            let _ = fs::remove_file(resolve_user_path(p)); 
             let mut cache = state.lufs_cache.lock().unwrap();
             cache.remove(p);
             save_lufs_cache(&cache);
         }
         if let Some(p) = i.get("imageFilename").and_then(|v| v.as_str()) {
             if !p.contains("default_art.png") && !p.contains("Chordia.png") && !p.contains("default.png") {
-                let _ = fs::remove_file(get_base_dir().join(normalize_rel_path(p)));
+                let _ = fs::remove_file(resolve_user_path(p));
             }
         }
         let ok = save_db(&db).is_ok();
@@ -118,7 +118,7 @@ pub fn update_multiple_songs(app: AppHandle, filenames: Vec<String>, updates: se
             if let Some(ref b64) = artwork_b64 {
                 if let Some(old) = i.get("imageFilename").and_then(|v| v.as_str()) {
                     if !old.contains("default_art.png") && !old.contains("Chordia.png") && !old.contains("default.png") {
-                        let _ = fs::remove_file(base.join(normalize_rel_path(old)));
+                        let _ = fs::remove_file(join_rel_path(&base, old));
                     }
                 }
                 
@@ -130,7 +130,7 @@ pub fn update_multiple_songs(app: AppHandle, filenames: Vec<String>, updates: se
                     let path = format!("library/images/{}.png", f_id);
                     let b64c = if b64.contains(',') { b64.split(',').nth(1).unwrap() } else { b64 };
                     if let Ok(bytes) = general_purpose::STANDARD.decode(b64c) {
-                        if force_save_as_png(&bytes, &base.join(&path)) { 
+                        if force_save_as_png(&bytes, &join_rel_path(&base, &path)) { 
                             i.insert("imageFilename".into(), path.clone().into());
                             i.insert("imageData".into(), get_asset_url(&path).into());
                         }
@@ -158,12 +158,12 @@ pub fn delete_multiple_songs(app: AppHandle, filenames: Vec<String>, state: Stat
     db.retain(|i| {
         if filenames.contains(&i.get("musicFilename").and_then(|v| v.as_str()).unwrap_or("").split(&['/', '\\'][..]).last().unwrap_or("").into()) {
             if let Some(p) = i.get("musicFilename").and_then(|v| v.as_str()) { 
-                let _ = fs::remove_file(get_base_dir().join(normalize_rel_path(p))); 
+                let _ = fs::remove_file(resolve_user_path(p)); 
                 removed_paths.push(p.to_string());
             }
             if let Some(p) = i.get("imageFilename").and_then(|v| v.as_str()) {
                 if !p.contains("default_art.png") && !p.contains("Chordia.png") && !p.contains("default.png") {
-                    let _ = fs::remove_file(get_base_dir().join(normalize_rel_path(p)));
+                    let _ = fs::remove_file(resolve_user_path(p));
                 }
             }
             count += 1; false

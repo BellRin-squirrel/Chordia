@@ -6,12 +6,12 @@ use rand::{rng, Rng};
 use tokio::process::Command;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use std::path::PathBuf;
-use crate::utils::get_base_dir;
+use crate::utils::{get_base_dir, resolve_user_path};
 
 fn get_cloudflared_path() -> String {
     let exe_name = if cfg!(target_os = "windows") { "cloudflared.exe" } else { "cloudflared" };
     
-    let userfiles_bin = get_base_dir().join("userfiles/bin").join(exe_name);
+    let userfiles_bin = resolve_user_path("userfiles/bin").join(exe_name);
     if userfiles_bin.exists() {
         if let Some(path_str) = userfiles_bin.to_str() {
             return path_str.to_string();

@@ -12,7 +12,7 @@ use crate::utils::*;
 use crate::cmd_cloud_sync::trigger_background_sync;
 
 fn load_playlist_covers() -> serde_json::Map<String, Value> {
-    let path = get_base_dir().join("userfiles/playlist_covers.json");
+    let path = resolve_user_path("userfiles/playlist_covers.json");
     if !path.exists() { return serde_json::Map::new(); }
     fs::read_to_string(&path)
         .ok()
@@ -21,7 +21,7 @@ fn load_playlist_covers() -> serde_json::Map<String, Value> {
 }
 
 fn save_playlist_covers(covers: &serde_json::Map<String, Value>) {
-    let path = get_base_dir().join("userfiles/playlist_covers.json");
+    let path = resolve_user_path("userfiles/playlist_covers.json");
     if let Ok(data) = serde_json::to_string_pretty(covers) {
         let _ = safe_write_file(&path, data.as_bytes());
     }
@@ -62,14 +62,13 @@ pub fn get_playlist_cover(pl_id: String, first_song_image: Option<String>) -> Re
 
 #[tauri::command]
 pub fn save_playlist_cover_image(pl_id: String, b64_data: String) -> Result<String, String> {
-    let base = get_base_dir();
     let f_id: String = rng().sample_iter(&Alphanumeric).take(32).map(char::from).collect();
     let rel_path = format!("library/cover_image/{}.png", f_id);
 
     let b64_clean = if b64_data.contains(',') { b64_data.split(',').nth(1).unwrap() } else { &b64_data };
     let bytes = general_purpose::STANDARD.decode(b64_clean).map_err(|e| e.to_string())?;
 
-    if force_save_as_png(&bytes, &base.join(&rel_path)) {
+    if force_save_as_png(&bytes, &resolve_user_path(&rel_path)) {
         let mut covers = load_playlist_covers();
         covers.insert(pl_id, Value::String(rel_path.clone()));
         save_playlist_covers(&covers);
@@ -122,8 +121,7 @@ pub fn get_playlist_details(pl_id: String, state: State<'_, AppState>) -> Option
             }
         }
     } else {
-        let base = get_base_dir();
-        let path = base.join(format!("userfiles/playlist/{}.json", pl_id));
+        let path = resolve_user_path(&format!("userfiles/playlist/{}.json", pl_id));
 
         if path.exists() {
             if let Ok(data) = fs::read_to_string(&path) {
@@ -219,8 +217,7 @@ pub fn create_playlist(app: AppHandle, name: String, pl_type: String, state: Sta
         "sortDesc": false
     });
     
-    let base = get_base_dir();
-    let target_file = base.join(format!("userfiles/playlist/{}.json", id));
+    let target_file = resolve_user_path(&format!("userfiles/playlist/{}.json", id));
 
     if pl_type == "smart" {
         if let Some(obj) = new_pl.as_object_mut() {
@@ -249,7 +246,7 @@ pub fn update_playlist_by_id(app: AppHandle, pl_id: String, field: String, value
         let mut master = state.playlists.lock().unwrap();
         if let Some(pl) = master.iter_mut().find(|p| p.get("id").and_then(|v| v.as_str()) == Some(&pl_id)) {
             if field == "music" && pl.get("type").and_then(|v| v.as_str()) != Some("smart") {
-                let target_path = get_base_dir().join(format!("userfiles/playlist/{}.json", pl_id));
+                let target_path = resolve_user_path(&format!("userfiles/playlist/{}.json", pl_id));
                 let data = serde_json::to_string_pretty(&value).unwrap_or_default();
                 let _ = safe_write_file(&target_path, data.as_bytes());
             } else {
@@ -282,7 +279,7 @@ pub fn delete_playlist_by_id(app: AppHandle, pl_id: String, state: State<'_, App
         save_playlists_master(&master);
         update_playlists_mtime(&state);
 
-        let path = get_base_dir().join(format!("userfiles/playlist/{}.json", pl_id));
+        let path = resolve_user_path(&format!("userfiles/playlist/{}.json", pl_id));
         if path.exists() { let _ = fs::remove_file(path); }
         
         let mut covers = load_playlist_covers();
@@ -318,9 +315,8 @@ pub fn duplicate_playlist_by_id(app: AppHandle, pl_id: String, state: State<'_, 
             }
             
             if src_pl.get("type").and_then(|v| v.as_str()) != Some("smart") {
-                let base = get_base_dir();
-                let src_path = base.join(format!("userfiles/playlist/{}.json", pl_id));
-                let dst_path = base.join(format!("userfiles/playlist/{}.json", new_id));
+                let src_path = resolve_user_path(&format!("userfiles/playlist/{}.json", pl_id));
+                let dst_path = resolve_user_path(&format!("userfiles/playlist/{}.json", new_id));
                 
                 let content = if src_path.exists() {
                     fs::read_to_string(&src_path).unwrap_or_else(|_| "[]".to_string())
@@ -365,7 +361,7 @@ pub fn add_songs_to_playlist(app: AppHandle, pl_id: String, filenames: Vec<Strin
         return Err("追加対象の楽曲がありません".to_string());
     }
 
-    let path = get_base_dir().join(format!("userfiles/playlist/{}.json", pl_id));
+    let path = resolve_user_path(&format!("userfiles/playlist/{}.json", pl_id));
 
     let mut current: Vec<String> = if path.exists() {
         match fs::read_to_string(&path) {
@@ -401,7 +397,7 @@ pub fn remove_songs_from_playlist(app: AppHandle, pl_id: String, filenames: Vec<
         return Err("スマートプレイリストから直接削除できません".to_string());
     }
     
-    let path = get_base_dir().join(format!("userfiles/playlist/{}.json", pl_id));
+    let path = resolve_user_path(&format!("userfiles/playlist/{}.json", pl_id));
     if path.exists() {
         let mut current: Vec<String> = serde_json::from_str(&fs::read_to_string(&path).unwrap_or_default()).unwrap_or_default();
         let norms: Vec<String> = filenames.into_iter().map(|f| normalize_rel_path(&f)).collect();
@@ -502,7 +498,7 @@ pub fn convert_smart_to_normal_and_remove_songs(app: AppHandle, pl_id: String, f
         let norms: Vec<String> = filenames.into_iter().map(|f| normalize_rel_path(&f)).collect();
         current_music.retain(|f| !norms.contains(&normalize_rel_path(f)));
         
-        let path = get_base_dir().join(format!("userfiles/playlist/{}.json", pl_id));
+        let path = resolve_user_path(&format!("userfiles/playlist/{}.json", pl_id));
         let _ = safe_write_file(&path, serde_json::to_string_pretty(&current_music).unwrap_or_default().as_bytes());
         trigger_background_sync(app, false, true);
         return pl_clone;
@@ -554,7 +550,7 @@ pub fn convert_smart_to_normal_and_add_songs(app: AppHandle, pl_id: String, file
                 current_music.push(norm);
             }
         }
-        let path = get_base_dir().join(format!("userfiles/playlist/{}.json", pl_id));
+        let path = resolve_user_path(&format!("userfiles/playlist/{}.json", pl_id));
         let _ = safe_write_file(&path, serde_json::to_string_pretty(&current_music).unwrap_or_default().as_bytes());
         trigger_background_sync(app, false, true);
         return pl_clone;

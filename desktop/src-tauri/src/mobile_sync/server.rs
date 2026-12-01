@@ -16,7 +16,7 @@ use tauri::{AppHandle, Emitter};
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::services::ServeDir;
 
-use crate::utils::{get_base_dir, load_db, load_playlists_master};
+use crate::utils::{ensure_dir_writable, get_base_dir, join_rel_path, load_db, load_playlists_master};
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct PendingRequest {
@@ -227,7 +227,7 @@ async fn api_playlists(AxumState(state): AxumState<ServerState>, headers: Header
     let master = load_playlists_master();
     let base = get_base_dir();
     
-    let cover_json_path = base.join("userfiles/playlist_covers.json");
+    let cover_json_path = join_rel_path(&base, "userfiles/playlist_covers.json");
     let covers: HashMap<String, String> = if cover_json_path.exists() {
         fs::read_to_string(&cover_json_path)
             .ok()
@@ -269,7 +269,7 @@ async fn api_playlists(AxumState(state): AxumState<ServerState>, headers: Header
                 obj.remove("music");
             } else {
                 let mut music = Vec::new();
-                let path = base.join(format!("userfiles/playlist/{}.json", pl_id));
+                let path = join_rel_path(&base, &format!("userfiles/playlist/{}.json", pl_id));
                 if path.exists() {
                     if let Ok(data) = fs::read_to_string(&path) {
                         if let Ok(list) = serde_json::from_str::<Vec<Value>>(&data) { 
@@ -317,9 +317,12 @@ pub async fn start_server(
     shutdown_rx: oneshot::Receiver<()>
 ) {
     let base = get_base_dir();
-    let music_dir = base.join("library/music");
-    let image_dir = base.join("library/images");
-    let cover_image_dir = base.join("library/cover_image");
+    let music_dir = join_rel_path(&base, "library/music");
+    let image_dir = join_rel_path(&base, "library/images");
+    let cover_image_dir = join_rel_path(&base, "library/cover_image");
+    let _ = ensure_dir_writable(&music_dir);
+    let _ = ensure_dir_writable(&image_dir);
+    let _ = ensure_dir_writable(&cover_image_dir);
 
     let state = ServerState { auth: auth.clone(), app_handle };
     let cors = CorsLayer::new().allow_origin(Any).allow_methods(Any).allow_headers(Any);

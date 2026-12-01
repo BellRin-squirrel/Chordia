@@ -5,7 +5,7 @@ use tauri::State;
 
 use crate::AppState;
 use crate::server::SharedAuthState;
-use crate::utils::{get_base_dir, get_asset_url};
+use crate::utils::{resolve_user_path, get_asset_url, safe_write_file};
 
 #[tauri::command]
 pub async fn record_playback(
@@ -25,17 +25,15 @@ pub async fn record_playback(
         return Ok(()); 
     }
 
-    let base = get_base_dir();
-
     // 1. 再生回数の更新 (played_times.json)
-    let pt_path = base.join("userfiles/played_times.json");
+    let pt_path = resolve_user_path("userfiles/played_times.json");
     let mut pt: serde_json::Map<String, Value> = fs::read_to_string(&pt_path)
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default();
     let count = pt.get(&filename).and_then(|v| v.as_i64()).unwrap_or(0);
     pt.insert(filename.clone(), (count + 1).into());
-    let _ = fs::write(&pt_path, serde_json::to_string_pretty(&pt).unwrap_or_default());
+    let _ = safe_write_file(&pt_path, serde_json::to_string_pretty(&pt).unwrap_or_default().as_bytes());
 
     let title = song.get("title").and_then(|v| v.as_str()).unwrap_or("Unknown").to_string();
     let artist = song.get("artist").and_then(|v| v.as_str()).unwrap_or("Unknown").to_string();
@@ -75,7 +73,7 @@ pub async fn record_playback(
             }
         }
     } else {
-        let h_path = base.join("userfiles/history.json");
+        let h_path = resolve_user_path("userfiles/history.json");
         let mut h: Vec<Value> = fs::read_to_string(&h_path)
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
@@ -89,7 +87,7 @@ pub async fn record_playback(
             "timestamp": timestamp
         }));
 
-        let _ = fs::write(&h_path, serde_json::to_string_pretty(&h).unwrap_or_default());
+        let _ = safe_write_file(&h_path, serde_json::to_string_pretty(&h).unwrap_or_default().as_bytes());
     }
 
     Ok(())
@@ -97,7 +95,7 @@ pub async fn record_playback(
 
 #[tauri::command]
 pub fn get_playback_history(state: State<'_, AppState>) -> Vec<Value> {
-    let h_path = get_base_dir().join("userfiles/history.json");
+    let h_path = resolve_user_path("userfiles/history.json");
     if let Ok(data) = fs::read_to_string(&h_path) {
         if let Ok(mut history) = serde_json::from_str::<Vec<Value>>(&data) {
             history.reverse();

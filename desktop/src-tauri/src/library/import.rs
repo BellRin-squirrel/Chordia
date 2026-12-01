@@ -8,7 +8,7 @@ use tauri::{AppHandle, State};
 use id3::TagLike;
 
 use crate::AppState;
-use crate::core::utils::{get_base_dir, normalize_rel_path, get_asset_url, force_save_as_png, save_db, get_duration_str, update_mp3_tags_from_song_map};
+use crate::core::utils::{get_base_dir, ensure_dir_writable, join_rel_path, normalize_rel_path, get_asset_url, force_save_as_png, save_db, get_duration_str, update_mp3_tags_from_song_map, safe_write_file};
 use crate::cloud_sync::trigger_background_sync;
 
 enum ZipSource {
@@ -87,8 +87,8 @@ pub fn execute_final_list_import(app: AppHandle, import_data_list: Vec<serde_jso
     let mut count = 0;
     
     let base = get_base_dir();
-    let _ = fs::create_dir_all(base.join("library/music"));
-    let _ = fs::create_dir_all(base.join("library/images"));
+    ensure_dir_writable(&join_rel_path(&base, "library/music")).map_err(|e| format!("musicフォルダの作成に失敗しました: {}", e))?;
+    ensure_dir_writable(&join_rel_path(&base, "library/images")).map_err(|e| format!("imagesフォルダの作成に失敗しました: {}", e))?;
 
     for mut item in import_data_list {
         item.remove("status"); 
@@ -107,7 +107,7 @@ pub fn execute_final_list_import(app: AppHandle, import_data_list: Vec<serde_jso
                 if let Ok(bytes) = general_purpose::STANDARD.decode(b64c) {
                     let f_id: String = rng().sample_iter(&Alphanumeric).take(32).map(char::from).collect();
                     let ir = format!("library/images/{}.png", f_id);
-                    if force_save_as_png(&bytes, &base.join(&ir)) {
+                    if force_save_as_png(&bytes, &join_rel_path(&base, &ir)) {
                         item.insert("imageFilename".to_string(), Value::String(ir.clone()));
                         item.insert("imageData".to_string(), Value::String(get_asset_url(&ir)));
                         img_saved = true;
@@ -133,7 +133,7 @@ pub fn execute_final_list_import(app: AppHandle, import_data_list: Vec<serde_jso
     }
     
     if count > 0 { 
-        let _ = save_db(&db); 
+        save_db(&db)?; 
         trigger_background_sync(app, true, false);
     }
     Ok(serde_json::json!({"status": "success", "count": count}))
@@ -322,8 +322,8 @@ pub fn execute_zip_import(
     let mut archive = open_zip_archive(zip_path, zip_data_b64)?;
     
     let base = get_base_dir();
-    let _ = fs::create_dir_all(base.join("library/music"));
-    let _ = fs::create_dir_all(base.join("library/images"));
+    ensure_dir_writable(&join_rel_path(&base, "library/music")).map_err(|e| format!("musicフォルダの作成に失敗しました: {}", e))?;
+    ensure_dir_writable(&join_rel_path(&base, "library/images")).map_err(|e| format!("imagesフォルダの作成に失敗しました: {}", e))?;
     
     let mut db = state.db.lock().unwrap();
     let mut count = 0;
@@ -367,13 +367,15 @@ pub fn execute_zip_import(
 
             let f_id: String = rng().sample_iter(&Alphanumeric).take(32).map(char::from).collect();
             let mut ext = "mp3".to_string();
-            if let Some(e) = std::path::Path::new(&rel_path).extension().and_then(|e| e.to_str()) { ext = e.to_string(); }
+            if let Some(e) = std::path::Path::new(&rel_path).extension().and_then(|e| e.to_str()) {
+                if !e.is_empty() { ext = e.to_string(); }
+            }
             let m_rel = format!("library/music/{}.{}", f_id, ext);
             
             let mut buffer = Vec::new();
             let _ = file.read_to_end(&mut buffer);
             
-            if fs::write(base.join(&m_rel), &buffer).is_ok() {
+            if safe_write_file(&join_rel_path(&base, &m_rel), &buffer).is_ok() {
                 item.insert("musicFilename".to_string(), Value::String(m_rel.clone()));
                 item.insert("streamUrl".to_string(), Value::String(get_asset_url(&m_rel)));
                 
@@ -386,7 +388,7 @@ pub fn execute_zip_import(
                         let b64c = if art_b64.contains(',') { art_b64.split(',').nth(1).unwrap() } else { art_b64 };
                         if let Ok(bytes) = general_purpose::STANDARD.decode(b64c) {
                             let ir = format!("library/images/{}.png", f_id);
-                            if force_save_as_png(&bytes, &base.join(&ir)) {
+                            if force_save_as_png(&bytes, &join_rel_path(&base, &ir)) {
                                 item.insert("imageFilename".to_string(), Value::String(ir.clone()));
                                 item.insert("imageData".to_string(), Value::String(get_asset_url(&ir)));
                                 img_saved = true;
@@ -415,7 +417,7 @@ pub fn execute_zip_import(
     }
     
     if count > 0 { 
-        let _ = save_db(&db); 
+        save_db(&db)?; 
         trigger_background_sync(app, true, false);
     }
     Ok(serde_json::json!({"status": "success", "count": count}))

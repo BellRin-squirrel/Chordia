@@ -3,7 +3,7 @@ use tauri::{AppHandle, Emitter, State};
 use crate::server::SharedAuthState;
 use std::fs;
 use chrono::Local;
-use crate::utils::{get_base_dir, safe_write_file};
+use crate::utils::{resolve_user_path, safe_write_file};
 use crate::cmd_cloud_sync::auth::get_saved_cloud_sid;
 
 pub async fn send_single_play_history_to_cloud(
@@ -83,7 +83,7 @@ pub async fn sync_all_local_history_to_cloud(
 ) -> Result<usize, String> {
     let sid = get_saved_cloud_sid(&auth).await.ok_or_else(|| "ログインしていません。".to_string())?;
 
-    let h_path = get_base_dir().join("userfiles/history.json");
+    let h_path = resolve_user_path("userfiles/history.json");
     if !h_path.exists() {
         return Ok(0);
     }
@@ -206,7 +206,7 @@ pub async fn sync_all_local_work_history_to_cloud(
 ) -> Result<usize, String> {
     let sid = get_saved_cloud_sid(&auth).await.ok_or_else(|| "ログインしていません。".to_string())?;
 
-    let w_path = get_base_dir().join("userfiles/work_history.json");
+    let w_path = resolve_user_path("userfiles/work_history.json");
     if !w_path.exists() {
         return Ok(0);
     }

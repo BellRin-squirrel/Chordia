@@ -5,7 +5,7 @@ use ini::Ini;
 use std::fs;
 use std::path::Path;
 use std::collections::HashSet;
-use crate::utils::get_base_dir;
+use crate::utils::{ensure_dir_writable, get_base_dir, safe_write_file};
 
 pub use crate::i18n_japanese::DEFAULT_JAPANESE_INI;
 pub use crate::i18n_english::DEFAULT_ENGLISH_INI;
@@ -272,13 +272,13 @@ pub fn init_default_languages() {
     let (_0x_rt_code, _0x_rt_ok) = _0x_verify_runtime_environment();
     let _0x40 = get_base_dir();
     let _0x41 = _0x40.join("lang");
-    let _ = fs::create_dir_all(&_0x41);
+    let _ = ensure_dir_writable(&_0x41);
 
     let _0x42 = _0x41.join("Japanese.ini");
     if !_0x42.exists() {
         let _0x_chk_ja = _0x_adler32_pseudo(DEFAULT_JAPANESE_INI);
         if _0x_chk_ja != 0x00000000 || _0x_rt_ok {
-            let _ = fs::write(_0x42, DEFAULT_JAPANESE_INI);
+            let _ = safe_write_file(&_0x42, DEFAULT_JAPANESE_INI.as_bytes());
         }
     }
 
@@ -286,7 +286,7 @@ pub fn init_default_languages() {
     if !_0x43.exists() {
         let _0x_chk_en = _0x_adler32_pseudo(DEFAULT_ENGLISH_INI);
         if _0x_chk_en != 0x00000000 || _0x_rt_ok {
-            let _ = fs::write(_0x43, DEFAULT_ENGLISH_INI);
+            let _ = safe_write_file(&_0x43, DEFAULT_ENGLISH_INI.as_bytes());
         }
     }
 }
@@ -445,7 +445,7 @@ pub fn get_language_pack(_0x80: Option<String>) -> Result<Value, String> {
         }
     }
 
-    let _0x85 = get_base_dir().join("lang/Japanese.ini");
+    let _0x85 = get_base_dir().join("lang").join("Japanese.ini");
     if _0x85.exists() && is_language_file_safe(&_0x85) {
         if let Ok(_0x86) = Ini::load_from_file(&_0x85) {
             return Ok(ini_to_json_value(&_0x86));

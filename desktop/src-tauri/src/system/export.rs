@@ -1,13 +1,16 @@
 use serde_json::Value;
 use std::fs;
-use std::path::{Path, PathBuf};
-use crate::utils::get_base_dir;
+use std::path::Path;
+use crate::utils::{ensure_dir_writable, ensure_file_writable, get_base_dir, init_default_assets, join_rel_path, load_lufs_cache, update_db_mtime, update_playlists_mtime};
 use tauri::{State, AppHandle, Emitter};
 use crate::AppState;
 
 #[tauri::command]
 pub fn get_default_export_path() -> Result<String, String> {
-    let doc_dir = dirs::download_dir().unwrap_or_else(|| dirs::document_dir().unwrap_or_else(|| PathBuf::from(".")));
+    let doc_dir = dirs::download_dir()
+        .or_else(dirs::document_dir)
+        .or_else(dirs::home_dir)
+        .unwrap_or_else(get_base_dir);
     Ok(doc_dir.join("Chordia_Backup.zip").to_string_lossy().to_string())
 }
 
@@ -76,27 +79,27 @@ pub async fn execute_export(targets: serde_json::Map<String, Value>, save_path: 
         };
 
         if targets.get("music").and_then(|v| v.as_bool()).unwrap_or(false) {
-            add_dir_to_zip(&mut zip, options.clone(), &base_dir.join("library/music"), "library/music")?;
+            add_dir_to_zip(&mut zip, options.clone(), &join_rel_path(&base_dir, "library/music"), "library/music")?;
         }
         if targets.get("images").and_then(|v| v.as_bool()).unwrap_or(false) {
-            add_dir_to_zip(&mut zip, options.clone(), &base_dir.join("library/images"), "library/images")?;
-            add_dir_to_zip(&mut zip, options.clone(), &base_dir.join("library/cover_image"), "library/cover_image")?;
+            add_dir_to_zip(&mut zip, options.clone(), &join_rel_path(&base_dir, "library/images"), "library/images")?;
+            add_dir_to_zip(&mut zip, options.clone(), &join_rel_path(&base_dir, "library/cover_image"), "library/cover_image")?;
         }
         if targets.get("db").and_then(|v| v.as_bool()).unwrap_or(false) {
-            add_file_to_zip(&mut zip, options.clone(), &base_dir.join("userfiles/music.json"), "userfiles/music.json")?;
+            add_file_to_zip(&mut zip, options.clone(), &join_rel_path(&base_dir, "userfiles/music.json"), "userfiles/music.json")?;
         }
         if targets.get("settings").and_then(|v| v.as_bool()).unwrap_or(false) {
-            add_file_to_zip(&mut zip, options.clone(), &base_dir.join("userfiles/settings.ini"), "userfiles/settings.ini")?;
-            add_file_to_zip(&mut zip, options.clone(), &base_dir.join("userfiles/custom_themes.json"), "userfiles/custom_themes.json")?;
+            add_file_to_zip(&mut zip, options.clone(), &join_rel_path(&base_dir, "userfiles/settings.ini"), "userfiles/settings.ini")?;
+            add_file_to_zip(&mut zip, options.clone(), &join_rel_path(&base_dir, "userfiles/custom_themes.json"), "userfiles/custom_themes.json")?;
             // ★ 初期アルバムアート（default_art.png）も設定引継ぎ対象に含める
-            add_file_to_zip(&mut zip, options.clone(), &base_dir.join("userfiles/default_art.png"), "userfiles/default_art.png")?;
+            add_file_to_zip(&mut zip, options.clone(), &join_rel_path(&base_dir, "userfiles/default_art.png"), "userfiles/default_art.png")?;
         }
         if targets.get("playlists").and_then(|v| v.as_bool()).unwrap_or(false) {
-            add_file_to_zip(&mut zip, options.clone(), &base_dir.join("userfiles/playlist.json"), "userfiles/playlist.json")?;
-            add_dir_to_zip(&mut zip, options.clone(), &base_dir.join("userfiles/playlist"), "userfiles/playlist")?;
-            add_file_to_zip(&mut zip, options.clone(), &base_dir.join("userfiles/history.json"), "userfiles/history.json")?;
-            add_file_to_zip(&mut zip, options.clone(), &base_dir.join("userfiles/played_times.json"), "userfiles/played_times.json")?;
-            add_file_to_zip(&mut zip, options.clone(), &base_dir.join("userfiles/playlist_covers.json"), "userfiles/playlist_covers.json")?;
+            add_file_to_zip(&mut zip, options.clone(), &join_rel_path(&base_dir, "userfiles/playlist.json"), "userfiles/playlist.json")?;
+            add_dir_to_zip(&mut zip, options.clone(), &join_rel_path(&base_dir, "userfiles/playlist"), "userfiles/playlist")?;
+            add_file_to_zip(&mut zip, options.clone(), &join_rel_path(&base_dir, "userfiles/history.json"), "userfiles/history.json")?;
+            add_file_to_zip(&mut zip, options.clone(), &join_rel_path(&base_dir, "userfiles/played_times.json"), "userfiles/played_times.json")?;
+            add_file_to_zip(&mut zip, options.clone(), &join_rel_path(&base_dir, "userfiles/playlist_covers.json"), "userfiles/playlist_covers.json")?;
         }
 
         zip.finish().map_err(|e| format!("ZIPの最終処理に失敗しました: {}", e))?;
@@ -169,22 +172,28 @@ pub fn execute_migration_import(
         };
 
         if (*file.name()).ends_with('/') {
-            fs::create_dir_all(&outpath).map_err(|e| e.to_string())?;
+            ensure_dir_writable(&outpath).map_err(|e| e.to_string())?;
         } else {
             if let Some(p) = outpath.parent() {
                 if !p.exists() {
-                    fs::create_dir_all(&p).map_err(|e| e.to_string())?;
+                    ensure_dir_writable(&p).map_err(|e| e.to_string())?;
                 }
             }
+            ensure_file_writable(&outpath);
             let mut outfile = fs::File::create(&outpath).map_err(|e| e.to_string())?;
             std::io::copy(&mut file, &mut outfile).map_err(|e| format!("展開ファイル書き込みエラー: {}", e))?;
+            ensure_file_writable(&outpath);
         }
     }
 
     let _ = app_handle.emit("migration_status", "rewriting_cache");
 
+    init_default_assets();
+    crate::i18n::commands::init_default_languages();
+
     let new_db = crate::utils::load_db();
     let new_playlists = crate::utils::load_playlists_master();
+    let new_lufs_cache = load_lufs_cache();
 
     {
         let mut db_guard = state.db.lock().unwrap();
@@ -194,6 +203,12 @@ pub fn execute_migration_import(
         let mut pl_guard = state.playlists.lock().unwrap();
         *pl_guard = new_playlists;
     }
+    {
+        let mut lufs_guard = state.lufs_cache.lock().unwrap();
+        *lufs_guard = new_lufs_cache;
+    }
+    update_db_mtime(&state);
+    update_playlists_mtime(&state);
 
     Ok(serde_json::json!({"status": "success"}))
 }
