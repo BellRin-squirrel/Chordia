@@ -536,4 +536,7 @@ export const fr: Record<string, string> = {
   duration_minutes: '{value} min',
   duration_hours: '{value} h',
   duration_days: '{value} j',
+
+  bg_mix_setting: 'Mélange de couleur de fond',
+  bg_mix_desc: 'Ajuste le mélange entre la couleur du thème et l\'arrière-plan.',
 };

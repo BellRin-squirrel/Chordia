@@ -78,7 +78,7 @@ const AppContent = () => {
     : Math.max(insets.top + (isPad ? 95 : 75), height * 0.16);
 
   const {
-    isDark, appearanceMode, changeAppearanceMode, soundCheckEnabled, changeSoundCheckEnabled, dynamicStyles, themeColor, themeTextColor, themeR, themeG, themeB, setThemeR, setThemeG, setThemeB,
+    isDark, appearanceMode, changeAppearanceMode, soundCheckEnabled, changeSoundCheckEnabled, dynamicStyles, themeColor, themeTextColor, themeR, themeG, themeB, bgMixRatio, changeBgMixRatio, setThemeR, setThemeG, setThemeB,
     isCustomTheme, recentColors, showRGBModal, setShowRGBModal,
     saveColor, applyCustomColor, localLibrary, setLocalLibrary, localPlaylists, setLocalPlaylists,
     showFocusTab, toggleFocusTab, showSyncTab, toggleSyncTab,
@@ -406,11 +406,12 @@ const AppContent = () => {
 
   const isFocusing = activeTab === 'FOCUS' && focusStage === 'FOCUS';
   const isAppDark = isDark;
-  const rootBgColor = isFocusing ? '#000000' : (isAppDark ? '#000000' : '#f2f2f7');
+  const rootBgColor = isFocusing ? '#000000' : dynamicStyles.screenBg;
   const statusBarStyle = (isFocusing || isAppDark) ? 'light' : 'dark';
 
   const actualDynamicStyles = {
     bg: isAppDark ? '#000000' : '#f2f2f7',
+    screenBg: dynamicStyles.screenBg,
     card: isAppDark ? '#1c1c1e' : '#ffffff',
     text: isAppDark ? '#ffffff' : '#000000',
     subText: '#8e8e93',
@@ -536,6 +537,8 @@ const AppContent = () => {
             themeR={themeR} 
             themeG={themeG} 
             themeB={themeB} 
+            bgMixRatio={bgMixRatio}
+            changeBgMixRatio={changeBgMixRatio}
             recentColors={recentColors} 
             setThemeR={setThemeR} 
             setThemeG={setThemeG} 

@@ -25,6 +25,7 @@ export const InfoManageDataView = ({
 }: any) => {
   const { width } = useWindowDimensions();
   const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
+  const screenBg = dynamicStyles.screenBg || dynamicStyles.bg;
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [selectedSongUris, setSelectedSongUris] = useState<Set<string>>(new Set());
   const [searchSongQuery, setSearchSongQuery] = useState('');
@@ -235,8 +236,8 @@ export const InfoManageDataView = ({
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: dynamicStyles.bg }}>
-      <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: dynamicStyles.bg, zIndex: -1 }} />
+    <View style={{ flex: 1, backgroundColor: screenBg }}>
+      <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: screenBg, zIndex: -1 }} />
       {renderHeader(t('manage_data_title', language), selectionHeaderBtn)}
 
       <View style={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: 6 }}>

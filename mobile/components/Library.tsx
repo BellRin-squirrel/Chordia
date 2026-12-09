@@ -62,7 +62,7 @@ export const Library = ({
   const isPad = Platform.OS === 'ios' && Platform.isPad;
   const padTopOffset = isPad ? 36 : 8;
 
-  const libraryBgColor = isDark ? '#000000' : '#ffffff';
+  const libraryBgColor = dynamicStyles.screenBg || (isDark ? '#000000' : '#ffffff');
 
   const [navStack, setNavStack] = useState<string[]>(['MENU']);
   const navAnim = useRef(new Animated.Value(0)).current;
@@ -423,6 +423,7 @@ export const Library = ({
 
   const renderHeader = (title: string, rightElement?: React.ReactNode) => (
     <View style={[styles.navHeader, { 
+      backgroundColor: 'transparent',
       paddingTop: (insets?.top || 0) + padTopOffset, 
       height: 44 + (insets?.top || 0) + padTopOffset, 
       paddingLeft: isLandscape ? Math.max(insets?.left || 0, 15) : 15, 

@@ -33,6 +33,7 @@ export const FocusScreen = ({
   const isLandscape = width > height;
   const isPad = Platform.OS === 'ios' && Platform.isPad;
   const padTopOffset = isPad ? 36 : 8;
+  const screenBg = dynamicStyles.screenBg || dynamicStyles.bg;
 
   const [dateMode, setDateMode] = useState('年月日');
   const [dayMode, setDayMode] = useState('(日)');
@@ -121,6 +122,8 @@ export const FocusScreen = ({
   const saveSessionToHistory = useCallback(async (seconds: number) => {
     if (seconds <= 0) return;
     try {
+      await AsyncStorage.removeItem(TEMP_WORK_KEY);
+
       const startTime = sessionStartTimeRef.current || (Date.now() - seconds * 1000);
       const endTime = Date.now();
       const totalElapsedMs = endTime - startTime;
@@ -163,7 +166,6 @@ export const FocusScreen = ({
       }
 
       if (newEntries.length > 0) {
-        // ログイン中は WAL 方式で先行一時保存 → オンライン送信成功時に自動削除（オフライン時は保持）
         await recordWorkHistoryEntriesWithSync(newEntries);
       }
       await AsyncStorage.removeItem(TEMP_WORK_KEY);
@@ -177,6 +179,7 @@ export const FocusScreen = ({
       try {
         const temp = await AsyncStorage.getItem(TEMP_WORK_KEY);
         if (temp) {
+          await AsyncStorage.removeItem(TEMP_WORK_KEY);
           const secs = parseInt(temp, 10);
           if (secs > 5) await saveSessionToHistory(secs);
         }
@@ -249,6 +252,7 @@ export const FocusScreen = ({
     fadeTriggeredRef.current = false;
     workSnapshotRef.current = null;
     breakSnapshotRef.current = null;
+    void AsyncStorage.removeItem(TEMP_WORK_KEY);
     setStage('SETUP');
     void (async () => {
       try {
@@ -415,7 +419,7 @@ export const FocusScreen = ({
       });
 
       autoSaveTimer = setInterval(async () => {
-        if (!isPausedRef.current && !isTransitioningRef.current) {
+        if (!isPausedRef.current && !isTransitioningRef.current && !isExitingFocusRef.current) {
           await AsyncStorage.setItem(TEMP_WORK_KEY, totalWorkSecondsRef.current.toString());
         }
       }, 5000);
@@ -430,7 +434,7 @@ export const FocusScreen = ({
           return;
         }
 
-        if (isTransitioningRef.current || showHelpRef.current) return;
+        if (isTransitioningRef.current || showHelpRef.current || isExitingFocusRef.current) return;
 
         if (sessionStartTimeRef.current) {
             let activeMs = currentTime - sessionStartTimeRef.current - totalPausedMsRef.current;
@@ -508,6 +512,7 @@ export const FocusScreen = ({
 
   const isReady = pomoEnabled ? (workPlaylist && breakPlaylist) : mainPlaylist;
 
+  // 作業中の黒い画面は対象外のため黒のまま維持
   if (stage === 'FOCUS') {
     return (
         <View style={{ flex: 1, backgroundColor: '#000' }}>
@@ -578,7 +583,7 @@ export const FocusScreen = ({
 
   if (stage === 'GUIDE') {
     return (
-        <ScrollView contentContainerStyle={{ flexGrow: 1, backgroundColor: dynamicStyles.bg, justifyContent: 'center', alignItems: 'center', padding: 30, paddingBottom: 200 }}>
+        <ScrollView contentContainerStyle={{ flexGrow: 1, backgroundColor: screenBg, justifyContent: 'center', alignItems: 'center', padding: 30, paddingBottom: 200 }}>
             <Ionicons name="sparkles" size={60} color={themeColor} />
             <Text style={{ color: dynamicStyles.text, fontSize: 26, fontWeight: '900', marginTop: 20 }}>{t('guide_ready_title', language)}</Text>
             <View style={[s.guideCard, { backgroundColor: isLiquidGlassAvailable() && Platform.OS === 'ios' ? 'transparent' : dynamicStyles.card, borderColor: dynamicStyles.border, marginTop: 30, overflow: 'hidden' }]}>
@@ -657,11 +662,12 @@ export const FocusScreen = ({
   const handleFinishSetup = () => isReady ? setStage('GUIDE') : showNativeAlert(t('alert_no_list_title', language), t('alert_no_list_desc', language));
 
   return (
-    <View style={{ flex: 1, backgroundColor: dynamicStyles.bg }}>
+    <View style={{ flex: 1, backgroundColor: screenBg }}>
+      <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: screenBg, zIndex: -1 }} />
       <View style={[s.header, { 
         paddingTop: (insets?.top || 0) + padTopOffset, 
         height: 44 + (insets?.top || 0) + padTopOffset, 
-        backgroundColor: dynamicStyles.bg 
+        backgroundColor: 'transparent'
       }]}>
         {Platform.OS === 'ios' && isLiquidGlassAvailable() ? (
           <Pressable

@@ -188,6 +188,7 @@ export const InfoStatisticsView = ({
   focusHistory = [], pushView, renderHeader, language = 'ja', localLibrary = []
 }: any) => {
   const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
+  const screenBg = dynamicStyles.screenBg || dynamicStyles.bg;
   const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(6);
   const [playbackHistory, setPlaybackHistory] = useState<any[]>([]);
   const [activeFocusHistory, setActiveFocusHistory] = useState<any[]>(focusHistory);
@@ -322,8 +323,8 @@ export const InfoStatisticsView = ({
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: dynamicStyles.bg }}>
-      <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: dynamicStyles.bg, zIndex: -1 }} />
+    <View style={{ flex: 1, backgroundColor: screenBg }}>
+      <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: screenBg, zIndex: -1 }} />
       {renderHeader(t('stats_title', language))}
 
       <ScrollView contentContainerStyle={[safePadding, { paddingTop: 10 }]}>
@@ -428,7 +429,6 @@ export const InfoStatisticsView = ({
           <Text style={{ color: themeColor, fontSize: 15, fontWeight: 'bold' }}>{t('view_all_focus_history', language)}</Text>
         </TouchableOpacity>
 
-        {/* 7日間の再生回数ランキングカード */}
         <View style={{ backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card, borderRadius: 20, padding: 20, borderWidth: 1, borderColor: dynamicStyles.border, marginBottom: 25, overflow: 'hidden' }}>
           {useLiquidGlass && (
             <GlassView pointerEvents="none" glassEffectStyle="regular" colorScheme={isDark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
@@ -466,7 +466,6 @@ export const InfoStatisticsView = ({
                 </View>
               ))}
 
-              {/* ★ ランキングの続きを確認するボタン */}
               {allRankingSongsLast7Days.length > 5 && (
                 <TouchableOpacity 
                   style={{ 
@@ -523,11 +522,11 @@ export const InfoStatisticsView = ({
   );
 };
 
-// ★ 直近7日間の全ランキング一覧画面
 export const InfoRanking7DaysView = ({
   dynamicStyles, themeColor, safePadding, renderHeader, language = 'ja', localLibrary = []
 }: any) => {
   const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
+  const screenBg = dynamicStyles.screenBg || dynamicStyles.bg;
   const [playbackHistory, setPlaybackHistory] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -600,8 +599,8 @@ export const InfoRanking7DaysView = ({
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: dynamicStyles.bg }}>
-      <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: dynamicStyles.bg, zIndex: -1 }} />
+    <View style={{ flex: 1, backgroundColor: screenBg }}>
+      <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: screenBg, zIndex: -1 }} />
       {renderHeader(t('ranking_last_7_days', language))}
 
       {isLoading ? (
@@ -657,6 +656,7 @@ export const InfoAllHistoryView = ({
   dynamicStyles, themeColor, isDark, safePadding, renderHeader, language = 'ja'
 }: any) => {
   const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
+  const screenBg = dynamicStyles.screenBg || dynamicStyles.bg;
   const [historyList, setHistoryList] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -763,8 +763,8 @@ export const InfoAllHistoryView = ({
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: dynamicStyles.bg }}>
-      <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: dynamicStyles.bg, zIndex: -1 }} />
+    <View style={{ flex: 1, backgroundColor: screenBg }}>
+      <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: screenBg, zIndex: -1 }} />
       {renderHeader(t('focus_history_title', language), headerRight)}
       {isLoading ? (
         <ActivityIndicator color={themeColor} style={{ marginTop: 40 }} />
@@ -825,6 +825,7 @@ export const InfoPlaybackHistoryView = ({
   dynamicStyles, themeColor, isDark, safePadding, renderHeader, language = 'ja', localLibrary = []
 }: any) => {
   const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
+  const screenBg = dynamicStyles.screenBg || dynamicStyles.bg;
   const [playbackList, setPlaybackList] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -937,8 +938,8 @@ export const InfoPlaybackHistoryView = ({
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: dynamicStyles.bg }}>
-      <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: dynamicStyles.bg, zIndex: -1 }} />
+    <View style={{ flex: 1, backgroundColor: screenBg }}>
+      <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: screenBg, zIndex: -1 }} />
       {renderHeader(t('playback_history_title', language), headerRight)}
       {isLoading ? (
         <ActivityIndicator color={themeColor} style={{ marginTop: 40 }} />

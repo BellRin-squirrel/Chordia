@@ -10,10 +10,11 @@ export const InfoLicenseView = ({
   dynamicStyles, themeColor, isDark, isLandscape, safePadding, renderHeader, language = 'ja'
 }: any) => {
   const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
+  const screenBg = dynamicStyles.screenBg || dynamicStyles.bg;
 
   return (
-    <View style={{ flex: 1, backgroundColor: dynamicStyles.bg }}>
-      <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: dynamicStyles.bg, zIndex: -1 }} />
+    <View style={{ flex: 1, backgroundColor: screenBg }}>
+      <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: screenBg, zIndex: -1 }} />
       {renderHeader(t('license_title', language))}
       
       <ScrollView contentContainerStyle={[safePadding, { paddingTop: 20, alignItems: 'center', flexGrow: 1, justifyContent: isLandscape ? 'center' : 'flex-start' }]}>

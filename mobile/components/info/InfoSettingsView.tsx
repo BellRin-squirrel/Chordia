@@ -18,6 +18,7 @@ const PRESET_COLORS = [
 
 export const InfoSettingsView = ({
   dynamicStyles, themeColor, textColor, isCustomTheme, isDark, appearanceMode = 'system', changeAppearanceMode,
+  bgMixRatio = 12, changeBgMixRatio,
   soundCheckEnabled = false, changeSoundCheckEnabled,
   themeR, themeG, themeB, recentColors, setThemeR, setThemeG, setThemeB,
   showRGBModal, setShowRGBModal, saveColor, applyCustomColor,
@@ -29,13 +30,14 @@ export const InfoSettingsView = ({
   const { width } = useWindowDimensions();
   const modalContentWidth = isLandscape ? Math.min(width * 0.9, 600) : width * 0.85;
   const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
+  const screenBg = dynamicStyles.screenBg || dynamicStyles.bg;
 
   const [langModalVisible, setLangModalVisible] = useState(false);
   const currentLangObj = LANGUAGES.find(l => l.code === language) || LANGUAGES[0];
 
   return (
-    <View style={{ flex: 1, backgroundColor: dynamicStyles.bg }}>
-      <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: dynamicStyles.bg, zIndex: -1 }} />
+    <View style={{ flex: 1, backgroundColor: screenBg }}>
+      <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: screenBg, zIndex: -1 }} />
       {renderHeader(t('settings_title', language))}
       
       <ScrollView contentContainerStyle={[safePadding, { paddingTop: 10 }]}>
@@ -81,6 +83,44 @@ export const InfoSettingsView = ({
               </TouchableOpacity>
             );
           })}
+        </View>
+
+        {/* 背景カラー割合の調整スライダー */}
+        <Text style={[styles.recentHeader, { color: dynamicStyles.text, marginLeft: 0, marginTop: 30 }]}>
+          {t('bg_mix_setting', language)}
+        </Text>
+        <View style={{ backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card, borderRadius: 18, padding: 16, marginTop: 12, borderWidth: 1, borderColor: dynamicStyles.border, overflow: 'hidden' }}>
+          {useLiquidGlass && <GlassView pointerEvents="none" glassEffectStyle="regular" colorScheme={isDark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />}
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: screenBg, borderWidth: 1, borderColor: dynamicStyles.border }} />
+              <Text style={{ color: dynamicStyles.text, fontSize: 15, fontWeight: 'bold', fontVariant: ['tabular-nums'] }}>
+                {bgMixRatio}%
+              </Text>
+            </View>
+            {bgMixRatio !== 12 && (
+              <TouchableOpacity
+                onPress={() => changeBgMixRatio && changeBgMixRatio(12)}
+                style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)' }}
+              >
+                <Text style={{ color: themeColor, fontSize: 12, fontWeight: 'bold' }}>12%</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+          <Slider
+            style={{ width: '100%', height: 36 }}
+            minimumValue={0}
+            maximumValue={100}
+            step={1}
+            value={bgMixRatio}
+            onValueChange={(val) => changeBgMixRatio && changeBgMixRatio(val)}
+            minimumTrackTintColor={themeColor}
+            maximumTrackTintColor={isDark ? '#3a3a3c' : '#e5e5ea'}
+            thumbTintColor={themeColor}
+          />
+          <Text style={{ color: dynamicStyles.subText, fontSize: 12, marginTop: 4, lineHeight: 17 }}>
+            {t('bg_mix_desc', language)}
+          </Text>
         </View>
 
         <Text style={[styles.recentHeader, { color: dynamicStyles.text, marginLeft: 0, marginTop: 40 }]}>
@@ -273,7 +313,7 @@ export const InfoSettingsView = ({
 
           <View style={{ height: 1, backgroundColor: dynamicStyles.border, marginHorizontal: 20 }} />
 
-          {/* 音量ブースト・微調整設定（一番下に追加） */}
+          {/* 音量ブースト・微調整設定 */}
           <TouchableOpacity 
             style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 20 }}
             onPress={() => pushView && pushView('VOLUME_BOOST')}

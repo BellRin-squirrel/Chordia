@@ -33,6 +33,7 @@ export const InfoVolumeBoostView: React.FC<InfoVolumeBoostViewProps> = ({
   language = 'ja',
 }) => {
   const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
+  const screenBg = dynamicStyles.screenBg || dynamicStyles.bg;
   const [setting, setSetting] = useState<VolumeMultiplierSetting>(DEFAULT_VOLUME_SETTING);
   const [activeTab, setActiveTab] = useState<'BOOST' | 'ATTENUATE'>('BOOST');
 
@@ -86,12 +87,11 @@ export const InfoVolumeBoostView: React.FC<InfoVolumeBoostViewProps> = ({
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: dynamicStyles.bg }}>
-      <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: dynamicStyles.bg, zIndex: -1 }} />
+    <View style={{ flex: 1, backgroundColor: screenBg }}>
+      <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: screenBg, zIndex: -1 }} />
       {renderHeader(t('volume_boost_title', language))}
 
       <ScrollView contentContainerStyle={[safePadding, { paddingTop: 16 }]}>
-        {/* 説明カード */}
         <View style={[s.card, { backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card, borderColor: dynamicStyles.border, marginBottom: 16, overflow: 'hidden' }]}>
           {useLiquidGlass && (
             <GlassView pointerEvents="none" glassEffectStyle="regular" colorScheme={isDark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
@@ -109,7 +109,6 @@ export const InfoVolumeBoostView: React.FC<InfoVolumeBoostViewProps> = ({
           </Text>
         </View>
 
-        {/* 現在の音量倍率表示 ＆ リセットボタン */}
         <View style={[s.card, { backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card, borderColor: dynamicStyles.border, marginBottom: 20, alignItems: 'center', overflow: 'hidden' }]}>
           {useLiquidGlass && (
             <GlassView pointerEvents="none" glassEffectStyle="regular" colorScheme={isDark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
@@ -145,7 +144,6 @@ export const InfoVolumeBoostView: React.FC<InfoVolumeBoostViewProps> = ({
           )}
         </View>
 
-        {/* モード選択タブ（整数倍 / 1/整数倍） */}
         <View style={{ flexDirection: 'row', backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card, borderRadius: 16, padding: 4, marginBottom: 16, borderWidth: useLiquidGlass ? 0 : 1, borderColor: dynamicStyles.border, overflow: 'hidden' }}>
           {useLiquidGlass && (
             <GlassView pointerEvents="none" glassEffectStyle="regular" colorScheme={isDark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
@@ -169,7 +167,6 @@ export const InfoVolumeBoostView: React.FC<InfoVolumeBoostViewProps> = ({
           </TouchableOpacity>
         </View>
 
-        {/* 整数倍 (ブースト) セクション */}
         {activeTab === 'BOOST' && (
           <View style={[s.card, { backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card, borderColor: dynamicStyles.border, overflow: 'hidden' }]}>
             {useLiquidGlass && (
@@ -209,7 +206,6 @@ export const InfoVolumeBoostView: React.FC<InfoVolumeBoostViewProps> = ({
               })}
             </View>
 
-            {/* ステッパー微調整 */}
             <View style={[s.stepperRow, { borderTopWidth: 1, borderTopColor: dynamicStyles.border, marginTop: 16, paddingTop: 16 }]}>
               <TouchableOpacity
                 style={[s.stepperBtn, { backgroundColor: isDark ? '#2c2c2e' : '#e5e7eb' }]}
@@ -241,7 +237,6 @@ export const InfoVolumeBoostView: React.FC<InfoVolumeBoostViewProps> = ({
           </View>
         )}
 
-        {/* 1/整数倍 (減衰) セクション */}
         {activeTab === 'ATTENUATE' && (
           <View style={[s.card, { backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card, borderColor: dynamicStyles.border, overflow: 'hidden' }]}>
             {useLiquidGlass && (
@@ -281,7 +276,6 @@ export const InfoVolumeBoostView: React.FC<InfoVolumeBoostViewProps> = ({
               })}
             </View>
 
-            {/* ステッパー微調整 */}
             <View style={[s.stepperRow, { borderTopWidth: 1, borderTopColor: dynamicStyles.border, marginTop: 16, paddingTop: 16 }]}>
               <TouchableOpacity
                 style={[s.stepperBtn, { backgroundColor: isDark ? '#2c2c2e' : '#e5e7eb' }]}
@@ -313,7 +307,6 @@ export const InfoVolumeBoostView: React.FC<InfoVolumeBoostViewProps> = ({
           </View>
         )}
 
-        {/* デジタル上限・ハードウェア保護に関する注意書き */}
         <View style={[
           s.card, 
           { 

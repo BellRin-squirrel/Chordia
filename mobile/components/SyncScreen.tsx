@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { 
-  View, Text, TextInput, TouchableOpacity, ActivityIndicator, 
+  View, Text, TouchableOpacity, ActivityIndicator, 
   KeyboardAvoidingView, Platform, Alert, TouchableWithoutFeedback, 
   Keyboard, ScrollView, useWindowDimensions, StyleSheet
 } from 'react-native';
@@ -48,6 +48,7 @@ export const SyncScreen = ({
   const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
   const bottomPadding = (currentSong ? 280 : 160) + (insets?.bottom || 0);
   const textColor = themeTextColor || '#ffffff';
+  const screenBg = dynamicStyles.screenBg || dynamicStyles.bg;
 
   const isProcessingQr = useRef(false);
 
@@ -330,9 +331,10 @@ export const SyncScreen = ({
   const selectedStagedList = stagedSongs.filter(s => selectedSongIds.has(s.id));
 
   return (
-    <View style={{ flex: 1, backgroundColor: dynamicStyles.bg }}>
+    <View style={{ flex: 1, backgroundColor: screenBg }}>
+      <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: screenBg, zIndex: -1 }} />
       <View style={[styles.headerBar, { 
-        backgroundColor: dynamicStyles.bg, 
+        backgroundColor: 'transparent', 
         borderBottomColor: 'transparent', 
         paddingTop: (insets?.top || 0) + padTopOffset, 
         height: 44 + (insets?.top || 0) + padTopOffset 

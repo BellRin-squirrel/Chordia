@@ -536,4 +536,7 @@ export const ja: Record<string, string> = {
   duration_minutes: '{value}分',
   duration_hours: '{value}時間',
   duration_days: '{value}日',
+
+  bg_mix_setting: '背景のカラー割合',
+  bg_mix_desc: '外観モードの色（白/黒）とテーマカラーの混ぜ具合を調整します。',
 };

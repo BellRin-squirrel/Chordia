@@ -19,19 +19,16 @@ const DURATION_CACHE_KEY = 'chordia_song_durations_cache';
 const formatCollectionTotalDuration = (totalSeconds: number, language: LanguageCode): string => {
   const safeSec = Math.max(0, totalSeconds);
 
-  // 1時間未満: ◯分（分単位まで・切り捨てで60分にならないよう制御）
   if (safeSec < 3600) {
     const mins = Math.min(59, Math.floor(safeSec / 60));
     return t('duration_minutes', language).replace('{value}', String(mins));
   }
 
-  // 1時間以上 24時間未満: ◯.◯時間（小数第一位まで・24.0へ繰り上がらないよう小数第1位切り捨て）
   if (safeSec < 86400) {
     const hours = (Math.floor((safeSec / 3600) * 10) / 10).toFixed(1);
     return t('duration_hours', language).replace('{value}', hours);
   }
 
-  // 24時間以上: ◯.◯日（小数第一位まで）
   const days = (Math.floor((safeSec / 86400) * 10) / 10).toFixed(1);
   return t('duration_days', language).replace('{value}', days);
 };
@@ -52,6 +49,7 @@ export const LibrarySongListView = ({
   const isPad = Platform.OS === 'ios' && Platform.isPad;
   const { width } = useWindowDimensions();
   const searchExpandAnim = React.useRef(new Animated.Value(0)).current;
+  const screenBg = dynamicStyles.screenBg || dynamicStyles.bg;
 
   const [cachedDurations, setCachedDurations] = useState<Record<string, number>>({});
 
@@ -67,7 +65,6 @@ export const LibrarySongListView = ({
     }).start();
   }, [isSearching, searchExpandAnim]);
 
-  // song.duration が未保存の楽曲の再生時間をバックグラウンドで安全に解析・キャッシュ
   useEffect(() => {
     let cancelled = false;
 
@@ -202,7 +199,6 @@ export const LibrarySongListView = ({
   const landscapeArtSize = height * 0.4;
   const heroSectionElement = isSearching ? null : (
     <View style={isLandscape ? { padding: 10, alignItems: 'center', width: '100%' } : styles.plHero}>
-      {/* アルバム・プレイリスト・アーティストすべてで一番上の楽曲等のカバーアートを表示 */}
       <Image 
         source={heroArtSource} 
         style={isLandscape ? { width: landscapeArtSize, height: landscapeArtSize, borderRadius: 12 } : styles.plHeroArt} 
@@ -264,7 +260,7 @@ export const LibrarySongListView = ({
           <BlurView intensity={isDark ? 80 : 95} tint={isDark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
         </View>
       ) : (
-        <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: dynamicStyles.bg }} />
+        <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: screenBg }} />
       )}
 
       {renderFloatingBackButton()}

@@ -14,8 +14,6 @@ import { GlassTextInput } from '../ui/GlassTextInput';
 import { 
   applyEqualizerSettings, 
   initEqualizer, 
-  setEqualizerEnabled, 
-  setEqualizerBands,
   getEqualizerDebugInfo
 } from '../../utils/equalizer';
 
@@ -84,6 +82,7 @@ export const InfoEqualizerView = ({
   dynamicStyles, themeColor, textColor, isDark, safePadding, renderHeader, language = 'ja'
 }: any) => {
   const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
+  const screenBg = dynamicStyles.screenBg || dynamicStyles.bg;
   const [isEnabled, setIsEnabled] = useState(false);
   const [bands, setBands] = useState<EqualizerBand[]>(DEFAULT_BANDS);
   const [preamp, setPreamp] = useState<number>(0);
@@ -101,7 +100,6 @@ export const InfoEqualizerView = ({
     (async () => {
       try {
         isProgrammaticChangeRef.current = true;
-        // 既に ExoPlayer 等の有効セッションに接続済みの場合は再初期化して破壊しない
         const info = getEqualizerDebugInfo();
         if (!info.isNativeConnected) {
           await initEqualizer(0);
@@ -331,12 +329,11 @@ export const InfoEqualizerView = ({
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: dynamicStyles.bg }}>
-      <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: dynamicStyles.bg, zIndex: -1 }} />
+    <View style={{ flex: 1, backgroundColor: screenBg }}>
+      <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: screenBg, zIndex: -1 }} />
       {renderHeader(t('equalizer_title', language))}
 
       <ScrollView contentContainerStyle={[safePadding, { paddingTop: 15 }]}>
-        {/* 1. 有効/無効 スイッチ */}
         <View style={[s.card, { backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card, borderColor: dynamicStyles.border, marginBottom: 15, overflow: 'hidden' }]}>
           {useLiquidGlass && (
             <GlassView pointerEvents="none" glassEffectStyle="regular" colorScheme={isDark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
@@ -360,7 +357,6 @@ export const InfoEqualizerView = ({
 
         {isEnabled && (
           <>
-        {/* 2. イコライザアセット一覧 */}
         <View style={[s.card, { backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card, borderColor: dynamicStyles.border, marginBottom: 20, overflow: 'hidden' }]}>
           {useLiquidGlass && (
             <GlassView pointerEvents="none" glassEffectStyle="regular" colorScheme={isDark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
@@ -372,7 +368,6 @@ export const InfoEqualizerView = ({
             </Text>
           </View>
 
-          {/* (A) カスタムアセット */}
           <View style={{ marginBottom: 18 }}>
             <View style={[s.rowBetween, { marginBottom: 10 }]}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -421,8 +416,8 @@ export const InfoEqualizerView = ({
                         { 
                           backgroundColor: useLiquidGlass ? 'transparent' : (isCustomActive ? (isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)') : (isDark ? '#2c2c2e' : '#f2f2f7')),
                           borderColor: isCustomActive ? themeColor : dynamicStyles.border 
-                          },
-                          { overflow: 'hidden' }
+                        },
+                        { overflow: 'hidden' }
                       ]}
                       onPress={() => handleApplyCustomPreset(preset)}
                       activeOpacity={0.7}
@@ -461,7 +456,6 @@ export const InfoEqualizerView = ({
 
           <View style={{ height: 1, backgroundColor: dynamicStyles.border, marginBottom: 16 }} />
 
-          {/* (B) プリセット一覧 */}
           <View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12 }}>
               <Ionicons name="musical-notes-outline" size={16} color={themeColor} />
@@ -562,7 +556,6 @@ export const InfoEqualizerView = ({
           </View>
         </View>
 
-        {/* 3. イコライザ調節 */}
         <View style={[s.card, { backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card, borderColor: dynamicStyles.border, marginBottom: 20, overflow: 'hidden' }]}>
           {useLiquidGlass && (
             <GlassView pointerEvents="none" glassEffectStyle="regular" colorScheme={isDark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
@@ -595,7 +588,6 @@ export const InfoEqualizerView = ({
             </TouchableOpacity>
           </View>
 
-          {/* プリアンプ */}
           <View style={[s.bandRow, { paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: dynamicStyles.border, marginBottom: 12 }]}>
             <View style={s.bandLabelContainer}>
               <Text style={[s.bandLabel, { color: themeColor }]}>{t('equalizer_preamp', language)}</Text>
@@ -618,7 +610,6 @@ export const InfoEqualizerView = ({
             </Text>
           </View>
 
-          {/* 10バンド周波数スライダー */}
           <View style={{ gap: 10 }}>
             {bands.map((band, idx) => {
               const bandNameKey = BAND_NAME_KEYS[band.freq];
@@ -654,7 +645,6 @@ export const InfoEqualizerView = ({
             })}
           </View>
 
-          {/* 設定保存ボタン */}
           <TouchableOpacity 
             style={[s.saveFullBtn, { backgroundColor: useLiquidGlass ? 'transparent' : themeColor, marginTop: 18, overflow: 'hidden' }]}
             onPress={() => setSaveModalVisible(true)}
@@ -679,7 +669,6 @@ export const InfoEqualizerView = ({
         )}
       </ScrollView>
 
-      {/* カスタム設定 保存モーダル */}
       <Modal visible={saveModalVisible} transparent animationType="none">
         <KeyboardAvoidingView 
           style={s.modalOverlay}

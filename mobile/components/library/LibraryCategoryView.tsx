@@ -34,7 +34,6 @@ import { PlaylistEditModals } from './category/PlaylistEditModals';
 
 const DEFAULT_ICON = require('../../assets/images/icon.png');
 
-// Android 用フォールバックボタン
 const AndroidFallbackMenuButton = ({ onPress, isDark, themeColor }: any) => {
   const scale = useRef(new Animated.Value(1)).current;
   const handlePressIn = () => { Animated.spring(scale, { toValue: 0.9, useNativeDriver: true, bounciness: 10, speed: 25 }).start(); };
@@ -60,7 +59,7 @@ export const LibraryCategoryView = ({
 }: any) => {
   const { width, height } = useWindowDimensions();
   const isLandscape = width > height;
-  const libraryBgColor = isDark ? '#000000' : '#ffffff';
+  const libraryBgColor = dynamicStyles.screenBg || (isDark ? '#000000' : '#ffffff');
 
   const [allSongsCoverUri, setAllSongsCoverUri] = useState<string | null>(null);
 
@@ -401,7 +400,6 @@ export const LibraryCategoryView = ({
     return localLibrary.filter((sVal: any) => sVal.title?.toLowerCase().includes(q) || sVal.artist?.toLowerCase().includes(q) || sVal.album?.toLowerCase().includes(q));
   }, [localLibrary, editSongsSearchQuery]);
 
-  // ★ 右上メニューボタン（iOS: SwiftUIMenu で2つの作成メニューを表示 / Android: 従来モーダル）
   const renderHeaderMenuButton = () => {
     if (Platform.OS === 'ios') {
       return (
@@ -455,7 +453,6 @@ export const LibraryCategoryView = ({
     );
   };
 
-  // ★ 各プレイリスト行のメニューボタン（iOS: SwiftUIMenu で長押し時と同じメニュー一覧を表示 / Android: 従来モーダル）
   const renderRowMenuButton = (item: any, rowKey: string) => {
     if (Platform.OS === 'ios') {
       const menuItems = item.isAll
@@ -608,7 +605,7 @@ export const LibraryCategoryView = ({
 
           if (!isPlaylistsTab) {
             return (
-              <Animated.View style={{ backgroundColor: libraryBgColor }}>
+              <Animated.View style={{ backgroundColor: 'transparent' }}>
                 <TouchableOpacity
                   style={[styles.checkRow, { borderBottomWidth: 0, paddingVertical: 14 }]}
                   onPress={() => {
@@ -629,7 +626,7 @@ export const LibraryCategoryView = ({
 
           return (
             <Animated.View style={{
-              backgroundColor: libraryBgColor,
+              backgroundColor: 'transparent',
               opacity: isRowHidden ? 0 : 1,
               transform: [{ scale: isRowPressing ? playlistPressChargeScale : 1 }],
             }}>
@@ -665,7 +662,6 @@ export const LibraryCategoryView = ({
                   </View>
                 </TouchableOpacity>
                 
-                {/* ★ 各プレイリスト行の右側メニューボタン（SwiftUIMenu で直接メニューを開く） */}
                 {renderRowMenuButton(item, rowKey)}
               </View>
 
@@ -678,7 +674,6 @@ export const LibraryCategoryView = ({
         contentContainerStyle={safePadding}
       />
 
-      {/* 長押し時に開くプレイリストプレビュー＆モーフィングモーダル */}
       <PlaylistRowActionModal 
         target={rowActionTarget}
         originLayout={rowActionOriginRef.current}
@@ -715,7 +710,6 @@ export const LibraryCategoryView = ({
         language={language}
       />
 
-      {/* カバー画像設定・選択関連モーダル */}
       <PlaylistCoverModals 
         coverPickerTarget={coverPickerTarget}
         onCloseCoverPicker={() => setCoverPickerTarget(null)}
@@ -735,7 +729,6 @@ export const LibraryCategoryView = ({
         language={language}
       />
 
-      {/* 新規作成・収録曲編集・名前変更関連モーダル */}
       <PlaylistEditModals 
         headerMenuVisible={headerMenuVisible}
         onCloseHeaderMenu={() => setHeaderMenuVisible(false)}
@@ -787,7 +780,6 @@ export const LibraryCategoryView = ({
         language={language}
       />
 
-      {/* スマートプレイリスト作成・編集モーダル */}
       <SmartPlaylistEditorModal 
         visible={smartEditorConfig.visible}
         mode={smartEditorConfig.mode}

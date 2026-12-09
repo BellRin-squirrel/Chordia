@@ -18,6 +18,7 @@ export const InfoEditSongView = ({
   const firstSong = editingTargetSongs[0];
   const previewArt = isMulti ? DEFAULT_ICON : (firstSong?.localImageUri ? { uri: firstSong.localImageUri } : DEFAULT_ICON);
   const keepStr = t('keep_label', language);
+  const screenBg = dynamicStyles.screenBg || dynamicStyles.bg;
 
   const saveHeaderBtn = (
     <TouchableOpacity 
@@ -37,10 +38,10 @@ export const InfoEditSongView = ({
 
   return (
     <KeyboardAvoidingView 
-      style={{ flex: 1, backgroundColor: dynamicStyles.bg }}
+      style={{ flex: 1, backgroundColor: screenBg }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: dynamicStyles.bg, zIndex: -1 }} />
+      <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: screenBg, zIndex: -1 }} />
       {renderHeader(isMulti ? t('edit_song_multi_title', language) : t('edit_song_title', language), saveHeaderBtn)}
 
       <ScrollView contentContainerStyle={[safePadding, { paddingTop: 15 }]}>

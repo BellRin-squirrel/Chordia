@@ -55,7 +55,8 @@ const AnimatedCancelButton = ({ onPress, dynamicStyles, label }: any) => {
 export const InfoScreen = ({ 
   dynamicStyles, themeColor, themeTextColor, isCustomTheme, 
   appearanceMode, changeAppearanceMode, soundCheckEnabled, changeSoundCheckEnabled,
-  themeR, themeG, themeB, recentColors, setThemeR, setThemeG, setThemeB, 
+  themeR, themeG, themeB, bgMixRatio, changeBgMixRatio,
+  recentColors, setThemeR, setThemeG, setThemeB, 
   showRGBModal, setShowRGBModal, saveColor, applyCustomColor, 
   insets, audioEngine, changeAudioEngine, showFocusTab, toggleFocusTab, 
   showSyncTab, toggleSyncTab, showPlaylistTypeIcon = true, toggleShowPlaylistTypeIcon,
@@ -67,7 +68,7 @@ export const InfoScreen = ({
   const textColor = themeTextColor || '#ffffff';
   const isPad = Platform.OS === 'ios' && Platform.isPad;
   const padTopOffset = isPad ? 36 : 8;
-  const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
+  const screenBg = dynamicStyles.screenBg || dynamicStyles.bg;
 
   const [navStack, setNavStack] = useState<string[]>(['MENU']);
   const navAnim = useRef(new Animated.Value(0)).current;
@@ -261,6 +262,7 @@ export const InfoScreen = ({
 
   const renderHeader = (title: string, rightElement?: React.ReactNode) => (
     <View style={[styles.navHeader, { 
+      backgroundColor: 'transparent',
       paddingTop: (insets?.top || 0) + padTopOffset, 
       height: 44 + (insets?.top || 0) + padTopOffset, 
       paddingLeft: isLandscape ? Math.max(insets?.left || 0, 15) : 15, 
@@ -305,13 +307,14 @@ export const InfoScreen = ({
   };
 
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: dynamicStyles.bg }}>
-      <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: dynamicStyles.bg, zIndex: -1 }} />
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: screenBg }}>
+      <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: screenBg, zIndex: -1 }} />
 
       <PanGestureHandler activeOffsetX={[-500, 10]} failOffsetY={[-15, 15]} enabled={navStack.length > 1} onGestureEvent={onGestureEvent} onHandlerStateChange={onHandlerStateChange}>
         <View style={{ flex: 1 }}>
-          <Animated.View style={[StyleSheet.absoluteFill, { zIndex: 1, backgroundColor: dynamicStyles.bg, transform: [{ translateX: layer1Translate }] }]}>
+          <Animated.View style={[StyleSheet.absoluteFill, { zIndex: 1, backgroundColor: screenBg, transform: [{ translateX: layer1Translate }] }]}>
             <View style={[styles.headerBar, { 
+              backgroundColor: 'transparent',
               borderBottomColor: 'transparent', 
               paddingTop: (insets?.top || 0) + padTopOffset, 
               height: 44 + (insets?.top || 0) + padTopOffset, 
@@ -339,11 +342,12 @@ export const InfoScreen = ({
           </Animated.View>
 
           {navStack.length > 1 && (
-            <Animated.View style={[StyleSheet.absoluteFill, layerBorderStyle, { zIndex: 2, backgroundColor: dynamicStyles.bg, transform: [{ translateX: layer2Translate }] }]}>
+            <Animated.View style={[StyleSheet.absoluteFill, layerBorderStyle, { zIndex: 2, backgroundColor: screenBg, transform: [{ translateX: layer2Translate }] }]}>
               {navStack[1] === 'SETTINGS' && (
                 <InfoSettingsView 
                   dynamicStyles={dynamicStyles} themeColor={themeColor} textColor={textColor} isCustomTheme={isCustomTheme} isDark={isDark}
                   appearanceMode={appearanceMode} changeAppearanceMode={changeAppearanceMode}
+                  bgMixRatio={bgMixRatio} changeBgMixRatio={changeBgMixRatio}
                   soundCheckEnabled={soundCheckEnabled} changeSoundCheckEnabled={changeSoundCheckEnabled}
                   themeR={themeR} themeG={themeG} themeB={themeB} recentColors={recentColors} setThemeR={setThemeR} setThemeG={setThemeG} setThemeB={setThemeB}
                   showRGBModal={showRGBModal} setShowRGBModal={setShowRGBModal} saveColor={saveColor} applyCustomColor={applyCustomColor}
@@ -386,7 +390,7 @@ export const InfoScreen = ({
           )}
 
           {navStack.length > 2 && (
-            <Animated.View style={[StyleSheet.absoluteFill, layerBorderStyle, { zIndex: 3, backgroundColor: dynamicStyles.bg, transform: [{ translateX: layer3Translate }] }]}>
+            <Animated.View style={[StyleSheet.absoluteFill, layerBorderStyle, { zIndex: 3, backgroundColor: screenBg, transform: [{ translateX: layer3Translate }] }]}>
               {navStack[2] === 'EQUALIZER' && (
                 <InfoEqualizerView 
                   dynamicStyles={dynamicStyles} themeColor={themeColor} textColor={textColor} isDark={isDark}

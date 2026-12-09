@@ -21,7 +21,7 @@ import { PlayCollectionContext } from '../../hooks/useAudioPlayer';
 const WEEKDAYS_MAP: Record<string, string[]> = {
   ja: ['日曜日', '月曜日', '火曜日', '水曜日', '木曜日', '金曜日', '土曜日'],
   en: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
-  ko: ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토曜日'],
+  ko: ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'],
   es: ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'],
   fr: ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'],
   de: ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'],
@@ -38,7 +38,7 @@ export const LibraryMenuView = ({
   const isPad = Platform.OS === 'ios' && Platform.isPad;
   const padTopOffset = isPad ? 36 : 8;
   const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
-  const libraryBgColor = isDark ? '#000000' : '#ffffff';
+  const libraryBgColor = dynamicStyles.screenBg || (isDark ? '#000000' : '#ffffff');
 
   const [relayModalVisible, setRelayModalVisible] = useState(false);
   const [relayDevices, setRelayDevices] = useState<RelayDeviceItem[]>([]);
@@ -410,6 +410,7 @@ export const LibraryMenuView = ({
       <View style={[
         styles.headerBar, 
         { 
+          backgroundColor: 'transparent',
           borderBottomColor: 'transparent', 
           paddingTop: (insets?.top || 0) + padTopOffset, 
           height: 44 + (insets?.top || 0) + padTopOffset,

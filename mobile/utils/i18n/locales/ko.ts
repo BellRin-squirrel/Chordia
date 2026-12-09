@@ -537,4 +537,7 @@ export const ko: Record<string, string> = {
   duration_minutes: '{value}분',
   duration_hours: '{value}시간',
   duration_days: '{value}일',
+
+  bg_mix_setting: '배경 색상 비율',
+  bg_mix_desc: '화면 모드 색상(화이트/블랙)과 테마 색상의 혼합 비율을 조절합니다.',
 };

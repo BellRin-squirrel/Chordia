@@ -11,6 +11,7 @@ export const useLibraryData = () => {
   const [themeR, setThemeR] = useState(79);
   const [themeG, setThemeG] = useState(70);
   const [themeB, setThemeB] = useState(229);
+  const [bgMixRatio, setBgMixRatio] = useState<number>(12);
   const [isCustomTheme, setIsCustomTheme] = useState(false);
   const [showRGBModal, setShowRGBModal] = useState(false);
   const [recentColors, setRecentColors] = useState<any[]>([]);
@@ -28,8 +29,13 @@ export const useLibraryData = () => {
   const themeColor = `rgb(${themeR}, ${themeG}, ${themeB})`;
   const themeTextColor = (themeR * 299 + themeG * 587 + themeB * 114) / 1000 >= 150 ? '#000000' : '#ffffff';
 
+  const mixFactor = Math.max(0, Math.min(100, bgMixRatio)) / 100;
+  const baseChannel = isDark ? 0 : 255;
+  const screenBg = `rgb(${Math.round(baseChannel * (1 - mixFactor) + themeR * mixFactor)}, ${Math.round(baseChannel * (1 - mixFactor) + themeG * mixFactor)}, ${Math.round(baseChannel * (1 - mixFactor) + themeB * mixFactor)})`;
+
   const dynamicStyles = {
     bg: isDark ? '#000000' : '#f2f2f7',
+    screenBg,
     card: isDark ? '#1c1c1e' : '#ffffff',
     text: isDark ? '#ffffff' : '#000000',
     subText: '#8e8e93',
@@ -45,6 +51,7 @@ export const useLibraryData = () => {
         const r = await AsyncStorage.getItem('theme_r');
         const g = await AsyncStorage.getItem('theme_g');
         const b = await AsyncStorage.getItem('theme_b');
+        const savedBgMix = await AsyncStorage.getItem('bg_mix_ratio');
         const custom = await AsyncStorage.getItem('is_custom_theme');
         const recent = await AsyncStorage.getItem('recent_colors');
         const focusState = await AsyncStorage.getItem('show_focus_tab');
@@ -81,6 +88,10 @@ export const useLibraryData = () => {
         if (r) setThemeR(parseInt(r, 10));
         if (g) setThemeG(parseInt(g, 10));
         if (b) setThemeB(parseInt(b, 10));
+        if (savedBgMix !== null) {
+          const parsedMix = parseInt(savedBgMix, 10);
+          if (!isNaN(parsedMix)) setBgMixRatio(Math.max(0, Math.min(100, parsedMix)));
+        }
         if (custom === 'true') setIsCustomTheme(true);
         if (recent) setRecentColors(JSON.parse(recent));
         
@@ -111,6 +122,12 @@ export const useLibraryData = () => {
     await AsyncStorage.setItem('theme_g', g.toString());
     await AsyncStorage.setItem('theme_b', b.toString());
     await AsyncStorage.setItem('is_custom_theme', isCustom ? 'true' : 'false');
+  };
+
+  const changeBgMixRatio = async (ratio: number) => {
+    const clamped = Math.max(0, Math.min(100, Math.round(ratio)));
+    setBgMixRatio(clamped);
+    await AsyncStorage.setItem('bg_mix_ratio', clamped.toString());
   };
 
   const applyCustomColor = async () => {
@@ -153,7 +170,7 @@ export const useLibraryData = () => {
   };
 
   return { 
-    isDark, appearanceMode, changeAppearanceMode, soundCheckEnabled, changeSoundCheckEnabled, dynamicStyles, themeColor, themeTextColor, themeR, themeG, themeB, isCustomTheme,
+    isDark, appearanceMode, changeAppearanceMode, soundCheckEnabled, changeSoundCheckEnabled, dynamicStyles, themeColor, themeTextColor, themeR, themeG, themeB, bgMixRatio, changeBgMixRatio, isCustomTheme,
     recentColors, showRGBModal, setShowRGBModal, setThemeR, setThemeG, setThemeB, 
     setIsCustomTheme, localLibrary, setLocalLibrary, localPlaylists, setLocalPlaylists, 
     saveColor, applyCustomColor, showFocusTab, toggleFocusTab, showSyncTab, toggleSyncTab,

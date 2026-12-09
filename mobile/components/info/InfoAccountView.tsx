@@ -23,7 +23,6 @@ const ACCOUNT_STORAGE_KEY = 'chordia_sync_account';
 
 type AuthStage = 'IDLE' | 'INPUT' | 'WAITING_CODE' | 'AUTHENTICATED' | 'EXPIRED';
 
-// 送信中の全画面操作ブロック＆進捗表示オーバーレイ
 const SyncProgressBlockingOverlay = ({ visible, progressText, dynamicStyles, themeColor, language }: any) => {
   if (!visible) return null;
   return (
@@ -82,6 +81,7 @@ export const InfoAccountView = ({
   dynamicStyles, themeColor, textColor, isDark, safePadding, renderHeader, language = 'ja'
 }: any) => {
   const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
+  const screenBg = dynamicStyles.screenBg || dynamicStyles.bg;
   const [authStage, setAuthStage] = useState<AuthStage>('IDLE');
   const [username, setUsername] = useState('');
   const [deviceName, setDeviceName] = useState('');
@@ -362,8 +362,8 @@ export const InfoAccountView = ({
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: dynamicStyles.bg }}>
-      <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: dynamicStyles.bg, zIndex: -1 }} />
+    <View style={{ flex: 1, backgroundColor: screenBg }}>
+      <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: screenBg, zIndex: -1 }} />
       {renderHeader(t('menu_account', language))}
 
       <ScrollView contentContainerStyle={[safePadding, { paddingTop: 20 }]}>
