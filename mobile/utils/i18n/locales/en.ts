@@ -540,4 +540,7 @@ export const en: Record<string, string> = {
 
   bg_mix_setting: 'Background Color Blend',
   bg_mix_desc: 'Adjust how much theme color is blended with the background.',
+
+  isrc_code: 'ISRC (Music Haptics / ID)',
+  search_placeholder: 'Search',
 };

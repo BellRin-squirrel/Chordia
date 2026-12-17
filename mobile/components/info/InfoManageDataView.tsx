@@ -496,6 +496,7 @@ export const InfoManageDataView = ({
                       { l: t('track_number', language), v: isMulti ? getCommonValue(songs, 'track', t('various_numbers', language)) : first?.track },
                       { l: t('disc_number', language), v: isMulti ? getCommonValue(songs, 'disc', t('various_numbers', language)) : first?.disc },
                       { l: t('release_year', language), v: getCommonValue(songs, 'year', t('multiple_years', language)) },
+                      { l: t('isrc_code', language), v: isMulti ? getCommonValue(songs, 'isrc', '<維持>') : first?.isrc },
                       { l: t('bpm', language), v: getCommonValue(songs, 'bpm', t('various_bpm', language)) },
                       { l: t('filename', language), v: isMulti ? undefined : first?.musicFilename?.split(/[\\/]/).pop() },
                       { l: t('lyrics', language), v: isMulti ? (songs.filter((s: any) => !!s.lyric).length > 0 ? `${songs.filter((s: any) => !!s.lyric).length} ${t('lyrics_registered_count', language)}` : t('none', language)) : (first?.lyric ? t('registered', language) : t('none', language)) },

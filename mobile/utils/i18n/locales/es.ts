@@ -540,4 +540,7 @@ export const es: Record<string, string> = {
 
   bg_mix_setting: 'Mezcla de color de fondo',
   bg_mix_desc: 'Ajusta cuánto se mezcla el color del tema con el fondo.',
+
+  isrc_code: 'ISRC (Háptica / Código ID)',
+  search_placeholder: 'Buscar',
 };

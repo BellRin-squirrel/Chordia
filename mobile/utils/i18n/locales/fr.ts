@@ -539,4 +539,7 @@ export const fr: Record<string, string> = {
 
   bg_mix_setting: 'Mélange de couleur de fond',
   bg_mix_desc: 'Ajuste le mélange entre la couleur du thème et l\'arrière-plan.',
+
+  isrc_code: 'ISRC (Retour haptique / ID)',
+  search_placeholder: 'Rechercher',
 };

@@ -540,4 +540,7 @@ export const ko: Record<string, string> = {
 
   bg_mix_setting: '배경 색상 비율',
   bg_mix_desc: '화면 모드 색상(화이트/블랙)과 테마 색상의 혼합 비율을 조절합니다.',
+
+  isrc_code: 'ISRC (음악 햅틱 / 식별 코드)',
+  search_placeholder: '검색',
 };

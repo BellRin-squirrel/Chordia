@@ -1,14 +1,26 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
-  View, Text, Animated, StyleSheet, TouchableWithoutFeedback, Pressable,
+  View, Text, Animated, StyleSheet, TouchableWithoutFeedback,
   useWindowDimensions, Easing, Alert, Keyboard, Platform
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
-import { GlassView } from 'expo-glass-effect';
-import { SymbolView } from 'expo-symbols';
+import { isLiquidGlassAvailable } from 'expo-glass-effect';
+import {
+  Button as SwiftUIButton,
+  Host as SwiftUIHost,
+} from '@expo/ui/swift-ui';
+import {
+  buttonBorderShape,
+  buttonStyle,
+  controlSize,
+  foregroundStyle,
+  labelStyle,
+} from '@expo/ui/swift-ui/modifiers';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
+import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
 import { styles } from '../styles/styles';
 import { getPlaylistFirstArt, getPlaylistSongs } from '../utils/playlistEvaluator';
 import { PanGestureHandler, State, GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -20,8 +32,25 @@ import { LibraryMenuView } from './library/LibraryMenuView';
 import { LibraryCategoryView } from './library/LibraryCategoryView';
 import { LibrarySongListView } from './library/LibrarySongListView';
 import { LibraryModals } from './library/LibraryModals';
+import { SmartPlaylistEditorModal } from './library/SmartPlaylistEditorModal';
+import { PlaylistRowActionModal } from './library/category/PlaylistRowActionModal';
+import { PlaylistCoverModals } from './library/category/PlaylistCoverModals';
+import { PlaylistEditModals } from './library/category/PlaylistEditModals';
+import { SongRowActionModal } from './library/SongRowActionModal';
 
 const DEFAULT_ICON = require('../assets/images/icon.png');
+
+const toSwiftUIColor = (color: string) => {
+  if (!color) return '#007AFF';
+  const rgbMatch = color.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (rgbMatch) {
+    const hex = [rgbMatch[1], rgbMatch[2], rgbMatch[3]]
+      .map((n) => Math.max(0, Math.min(255, parseInt(n, 10))).toString(16).padStart(2, '0'))
+      .join('');
+    return `#${hex}`;
+  }
+  return color;
+};
 
 const AnimatedMenuButton = ({ onPress, isDark, textStyle }: any) => {
   const scale = useRef(new Animated.Value(1)).current;
@@ -64,6 +93,10 @@ export const Library = ({
 
   const libraryBgColor = dynamicStyles.screenBg || (isDark ? '#000000' : '#ffffff');
 
+  const menuTopOffset = isLandscape 
+    ? Math.max(insets?.top || 0, 20) + (isPad ? 28 : 16)
+    : Math.max((insets?.top || 0) + (isPad ? 95 : 75), height * 0.16);
+
   const [navStack, setNavStack] = useState<string[]>(['MENU']);
   const navAnim = useRef(new Animated.Value(0)).current;
   const isNavAnimating = useRef(false);
@@ -98,6 +131,43 @@ export const Library = ({
   const [editYear, setEditYear] = useState('');
   const [editLyric, setEditLyric] = useState('');
 
+  // プレイリスト操作・編集用ステート
+  const [allSongsCoverUri, setAllSongsCoverUri] = useState<string | null>(null);
+  const [headerMenuVisible, setHeaderMenuVisible] = useState(false);
+  const [coverPickerTarget, setCoverPickerTarget] = useState<any>(null);
+  const [songCoverPickerTarget, setSongCoverPickerTarget] = useState<any>(null);
+
+  const [createNameModalVisible, setCreateNameModalVisible] = useState(false);
+  const [newPlaylistName, setNewPlaylistName] = useState('');
+  const [selectSongsModalVisible, setSelectSongsModalVisible] = useState(false);
+  const [selectedSongFilenames, setSelectedSongFilenames] = useState<Set<string>>(new Set());
+  const [songSearchQuery, setSongSearchQuery] = useState('');
+
+  const [editSongsTargetPl, setEditSongsTargetPl] = useState<any>(null);
+  const [editSongsSelectedFilenames, setEditSongsSelectedFilenames] = useState<Set<string>>(new Set());
+  const [editSongsSearchQuery, setEditSongsSearchQuery] = useState('');
+
+  const [renameTarget, setRenameTarget] = useState<any>(null);
+  const [renameInput, setRenameInput] = useState('');
+
+  const [smartEditorConfig, setSmartEditorConfig] = useState<{
+    visible: boolean; mode: 'CREATE' | 'EDIT'; targetPlaylist: any | null;
+  }>({ visible: false, mode: 'CREATE', targetPlaylist: null });
+
+  // プレイリスト行長押しモーフモーダル用ステート
+  const [playlistRowActionTarget, setPlaylistRowActionTarget] = useState<any>(null);
+  const [activeMorphPlaylistKey, setActiveMorphPlaylistKey] = useState<string | null>(null);
+  const playlistRowActionOriginRef = useRef<{ x: number; y: number; width: number; height: number } | null>(null);
+  const playlistMorphProgress = useRef(new Animated.Value(0)).current;
+  const isPlaylistModalClosingRef = useRef(false);
+
+  // 曲行長押しモーフモーダル用ステート
+  const [songRowActionTarget, setSongRowActionTarget] = useState<any>(null);
+  const [activeMorphSongKey, setActiveMorphSongKey] = useState<string | null>(null);
+  const songRowActionOriginRef = useRef<{ x: number; y: number; width: number; height: number } | null>(null);
+  const songMorphProgress = useRef(new Animated.Value(0)).current;
+  const isSongModalClosingRef = useRef(false);
+
   const flatListRefPortrait = useRef<any>(null);
   const flatListRefLandscape = useRef<any>(null);
 
@@ -106,6 +176,19 @@ export const Library = ({
     paddingLeft: isLandscape ? Math.max(insets?.left || 0, 16) : 0,
     paddingRight: isLandscape ? Math.max(insets?.right || 0, 16) : 0,
   };
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const savedCover = await AsyncStorage.getItem('all_songs_cover_uri');
+        if (savedCover) {
+          const baseDir = (FileSystem.documentDirectory || '') + 'chordia/';
+          const fname = savedCover.split(/[\\/]/).pop();
+          setAllSongsCoverUri(fname ? baseDir + fname : savedCover);
+        }
+      } catch (e) {}
+    })();
+  }, []);
 
   useEffect(() => {
     if (resetTrigger && resetTrigger > 0) {
@@ -187,6 +270,300 @@ export const Library = ({
     } catch (e) {}
   };
 
+  // --- プレイリスト行 長押しモーフモーダル開閉 ---
+  const closePlaylistRowActionSheet = (callback?: () => void) => {
+    if (isPlaylistModalClosingRef.current) return;
+    isPlaylistModalClosingRef.current = true;
+
+    Animated.timing(playlistMorphProgress, {
+      toValue: 0,
+      duration: 220,
+      easing: Easing.inOut(Easing.cubic),
+      useNativeDriver: true,
+    }).start(() => {
+      setPlaylistRowActionTarget(null);
+      setActiveMorphPlaylistKey(null);
+      playlistRowActionOriginRef.current = null;
+      isPlaylistModalClosingRef.current = false;
+      if (callback) setTimeout(callback, Platform.OS === 'ios' ? 400 : 100);
+    });
+  };
+
+  const openPlaylistRowActionSheet = (
+    item: any,
+    originLayout?: { x: number; y: number; width: number; height: number },
+    rowKey?: string
+  ) => {
+    isPlaylistModalClosingRef.current = false;
+    playlistRowActionOriginRef.current = originLayout || null;
+    if (rowKey) setActiveMorphPlaylistKey(rowKey);
+    setPlaylistRowActionTarget(item);
+
+    playlistMorphProgress.setValue(0);
+    Animated.timing(playlistMorphProgress, {
+      toValue: 1,
+      duration: 250,
+      easing: Easing.bezier(0.16, 1, 0.3, 1),
+      useNativeDriver: true,
+    }).start();
+  };
+
+  // --- 曲行 長押しモーフモーダル開閉 ---
+  const closeSongRowActionSheet = (callback?: () => void) => {
+    if (isSongModalClosingRef.current) return;
+    isSongModalClosingRef.current = true;
+
+    Animated.timing(songMorphProgress, {
+      toValue: 0,
+      duration: 220,
+      easing: Easing.inOut(Easing.cubic),
+      useNativeDriver: true,
+    }).start(() => {
+      setSongRowActionTarget(null);
+      setActiveMorphSongKey(null);
+      songRowActionOriginRef.current = null;
+      isSongModalClosingRef.current = false;
+      if (callback) setTimeout(callback, Platform.OS === 'ios' ? 350 : 100);
+    });
+  };
+
+  const openSongRowActionSheet = (
+    item: any,
+    originLayout?: { x: number; y: number; width: number; height: number },
+    rowKey?: string
+  ) => {
+    isSongModalClosingRef.current = false;
+    songRowActionOriginRef.current = originLayout || null;
+    if (rowKey) setActiveMorphSongKey(rowKey);
+    setSongRowActionTarget(item);
+
+    songMorphProgress.setValue(0);
+    Animated.timing(songMorphProgress, {
+      toValue: 1,
+      duration: 250,
+      easing: Easing.bezier(0.16, 1, 0.3, 1),
+      useNativeDriver: true,
+    }).start();
+  };
+
+  // --- プレイリスト編集操作群 ---
+  const applyCoverImage = async (targetPl: any, sourceUri: string | null) => {
+    if (!targetPl) return;
+    try {
+      let finalUri = null;
+      if (sourceUri) {
+        const baseDir = (FileSystem.documentDirectory || '') + 'chordia/';
+        await FileSystem.makeDirectoryAsync(baseDir, { intermediates: true });
+        const ext = sourceUri.split('.').pop() || 'jpg';
+        const destUri = `${baseDir}cover_custom_${Date.now()}.${ext}`;
+        await FileSystem.copyAsync({ from: sourceUri, to: destUri });
+        finalUri = destUri;
+      }
+
+      if (targetPl.isAll) {
+        if (finalUri) await AsyncStorage.setItem('all_songs_cover_uri', finalUri);
+        else await AsyncStorage.removeItem('all_songs_cover_uri');
+        setAllSongsCoverUri(finalUri);
+        if (currentPlaylist?.isAll) {
+          setCurrentPlaylist({ playlistName: t('all_songs_item', language), isAll: true, id: 'all_songs', type: 'normal', localCoverImageUri: finalUri });
+        }
+      } else {
+        const updated = localPlaylists.map((pl: any) => pl.id === targetPl.id ? { ...pl, localCoverImageUri: finalUri } : pl);
+        await AsyncStorage.setItem('local_playlists', JSON.stringify(updated));
+        if (setLocalPlaylists) setLocalPlaylists(updated);
+        const updatedCurrent = updated.find((pl: any) => pl.id === targetPl.id);
+        if (currentPlaylist?.id === targetPl.id && updatedCurrent) setCurrentPlaylist(updatedCurrent);
+        syncMusicAndPlaylistsToCloud();
+      }
+      Alert.alert(t('confirm', language), sourceUri ? t('cover_updated', language) : t('cover_reset', language));
+    } catch (e: any) { Alert.alert(t('alert_timer_error_title', language), e.message); }
+  };
+
+  const pickFromLibrary = async (targetPl: any) => {
+    try {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') { Alert.alert(t('permission_required', language), t('permission_photos_desc', language)); return; }
+      const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.85 });
+      if (!res.canceled && res.assets?.[0]?.uri) await applyCoverImage(targetPl, res.assets[0].uri);
+    } catch (e: any) { Alert.alert(t('alert_timer_error_title', language), e.message); }
+  };
+
+  const pickFromCamera = async (targetPl: any) => {
+    try {
+      const { status } = await ImagePicker.requestCameraPermissionsAsync();
+      if (status !== 'granted') { Alert.alert(t('permission_required', language), t('permission_camera_desc', language)); return; }
+      const res = await ImagePicker.launchCameraAsync({ allowsEditing: true, aspect: [1, 1], quality: 0.85 });
+      if (!res.canceled && res.assets?.[0]?.uri) await applyCoverImage(targetPl, res.assets[0].uri);
+    } catch (e: any) { Alert.alert(t('alert_timer_error_title', language), e.message); }
+  };
+
+  const pickFromDocuments = async (targetPl: any) => {
+    try {
+      const res = await DocumentPicker.getDocumentAsync({ type: 'image/*', copyToCacheDirectory: true });
+      if (!res.canceled && res.assets?.[0]?.uri) await applyCoverImage(targetPl, res.assets[0].uri);
+    } catch (e: any) { Alert.alert(t('alert_timer_error_title', language), e.message); }
+  };
+
+  const handleCreatePlaylistSave = async () => {
+    const name = newPlaylistName.trim();
+    if (!name) return;
+    const newPl = { id: 'pl_' + Date.now(), playlistName: name, type: 'normal', music: Array.from(selectedSongFilenames), sortBy: 'title', sortDesc: false };
+    const updated = [...localPlaylists, newPl];
+    await AsyncStorage.setItem('local_playlists', JSON.stringify(updated));
+    if (setLocalPlaylists) setLocalPlaylists(updated);
+    syncMusicAndPlaylistsToCloud();
+    setSelectSongsModalVisible(false);
+    setNewPlaylistName('');
+    setSelectedSongFilenames(new Set());
+    Alert.alert(t('confirm', language), t('playlist_created_alert', language).replace('{name}', name));
+  };
+
+  const handleSaveSmartPlaylist = async (name: string, conditions: any) => {
+    if (smartEditorConfig.mode === 'CREATE') {
+      const newSmartPl = { id: 'smart_' + Date.now(), playlistName: name, type: 'smart', sortBy: 'title', sortDesc: false, conditions };
+      const updated = [...localPlaylists, newSmartPl];
+      await AsyncStorage.setItem('local_playlists', JSON.stringify(updated));
+      if (setLocalPlaylists) setLocalPlaylists(updated);
+      setSmartEditorConfig({ visible: false, mode: 'CREATE', targetPlaylist: null });
+      syncMusicAndPlaylistsToCloud();
+      Alert.alert(t('confirm', language), t('smart_playlist_created_alert', language).replace('{name}', name));
+    } else {
+      const target = smartEditorConfig.targetPlaylist;
+      if (!target) return;
+      const updated = localPlaylists.map((pl: any) => pl.id === target.id ? { ...pl, conditions } : pl);
+      await AsyncStorage.setItem('local_playlists', JSON.stringify(updated));
+      if (setLocalPlaylists) setLocalPlaylists(updated);
+      const updatedCurrent = updated.find((pl: any) => pl.id === target.id);
+      if (currentPlaylist?.id === target.id && updatedCurrent) setCurrentPlaylist(updatedCurrent);
+      setSmartEditorConfig({ visible: false, mode: 'EDIT', targetPlaylist: null });
+      syncMusicAndPlaylistsToCloud();
+      Alert.alert(t('confirm', language), t('rules_saved_alert', language).replace('{name}', target.playlistName));
+    }
+  };
+
+  const handleConvertToNormalPlaylist = (targetPl: any) => {
+    Alert.alert(t('convert_smart_confirm_title', language), t('convert_smart_confirm_desc', language).replace('{name}', targetPl.playlistName), [
+      { text: t('cancel', language), style: 'cancel' },
+      {
+        text: t('convert_confirm_btn', language), style: 'destructive', onPress: async () => {
+          try {
+            const currentFilenames = getPlaylistSongs(targetPl, localLibrary).map((sVal: any) => sVal.musicFilename?.split(/[\\/]/).pop()).filter(Boolean);
+            const updated = localPlaylists.map((pl: any) => {
+              if (pl.id === targetPl.id) {
+                const { conditions, ...rest } = pl;
+                return { ...rest, type: 'normal', music: currentFilenames };
+              }
+              return pl;
+            });
+            await AsyncStorage.setItem('local_playlists', JSON.stringify(updated));
+            if (setLocalPlaylists) setLocalPlaylists(updated);
+            const updatedCurrent = updated.find((pl: any) => pl.id === targetPl.id);
+            if (currentPlaylist?.id === targetPl.id && updatedCurrent) setCurrentPlaylist(updatedCurrent);
+            syncMusicAndPlaylistsToCloud();
+            Alert.alert(t('confirm', language), t('convert_smart_done', language).replace('{name}', targetPl.playlistName));
+          } catch (e: any) { Alert.alert(t('alert_timer_error_title', language), e.message); }
+        }
+      }
+    ]);
+  };
+
+  const handleSaveEditPlaylistSongs = async () => {
+    if (!editSongsTargetPl) return;
+    const updated = localPlaylists.map((pl: any) => pl.id === editSongsTargetPl.id ? { ...pl, music: Array.from(editSongsSelectedFilenames) } : pl);
+    await AsyncStorage.setItem('local_playlists', JSON.stringify(updated));
+    if (setLocalPlaylists) setLocalPlaylists(updated);
+    const updatedCurrent = updated.find((pl: any) => pl.id === editSongsTargetPl.id);
+    if (currentPlaylist?.id === editSongsTargetPl.id && updatedCurrent) setCurrentPlaylist(updatedCurrent);
+    setEditSongsTargetPl(null);
+    syncMusicAndPlaylistsToCloud();
+    Alert.alert(t('confirm', language), t('tracks_updated_alert', language).replace('{name}', editSongsTargetPl.playlistName));
+  };
+
+  const handleDuplicatePlaylist = async (targetPl: any) => {
+    let newPl: any;
+    if (targetPl.isAll) {
+      newPl = {
+        id: 'pl_' + Date.now(),
+        playlistName: `${targetPl.playlistName} (${t('keep_label', language).replace(/[<>]/g, '')})`,
+        type: 'normal',
+        music: localLibrary.map((s: any) => s.musicFilename?.split(/[\\/]/).pop()).filter(Boolean),
+        sortBy: 'title', sortDesc: false, localCoverImageUri: allSongsCoverUri || null,
+      };
+    } else {
+      newPl = { ...targetPl, id: 'pl_' + Date.now(), playlistName: `${targetPl.playlistName} (${t('keep_label', language).replace(/[<>]/g, '')})` };
+    }
+    const updated = [...localPlaylists, newPl];
+    await AsyncStorage.setItem('local_playlists', JSON.stringify(updated));
+    if (setLocalPlaylists) setLocalPlaylists(updated);
+    syncMusicAndPlaylistsToCloud();
+    Alert.alert(t('confirm', language), t('playlist_duplicated_alert', language).replace('{name}', newPl.playlistName));
+  };
+
+  const handleSaveRename = async () => {
+    if (!renameTarget || !renameInput.trim()) return;
+    const nextName = renameInput.trim();
+    const updated = localPlaylists.map((pl: any) => pl.id === renameTarget.id ? { ...pl, playlistName: nextName } : pl);
+    await AsyncStorage.setItem('local_playlists', JSON.stringify(updated));
+    if (setLocalPlaylists) setLocalPlaylists(updated);
+    const updatedCurrent = updated.find((pl: any) => pl.id === renameTarget.id);
+    if (currentPlaylist?.id === renameTarget.id && updatedCurrent) setCurrentPlaylist(updatedCurrent);
+    setRenameTarget(null);
+    setRenameInput('');
+    syncMusicAndPlaylistsToCloud();
+  };
+
+  const handleDeletePlaylist = (targetPl: any) => {
+    Alert.alert(t('delete_playlist_confirm_title', language), t('delete_playlist_confirm_desc', language).replace('{name}', targetPl.playlistName), [
+      { text: t('cancel', language), style: 'cancel' },
+      {
+        text: t('delete_confirm_btn', language), style: 'destructive', onPress: async () => {
+          const updated = localPlaylists.filter((pl: any) => pl.id !== targetPl.id);
+          await AsyncStorage.setItem('local_playlists', JSON.stringify(updated));
+          if (setLocalPlaylists) setLocalPlaylists(updated);
+          syncMusicAndPlaylistsToCloud();
+          if (navStack.length > 2 && currentSelectionType === 'PLAYLIST' && currentPlaylist?.id === targetPl.id) {
+            popView();
+          }
+        }
+      }
+    ]);
+  };
+
+  const openEditPlaylistSongsModal = (pl: any) => {
+    const fnames = (Array.isArray(pl.music) ? pl.music : [])
+      .map((m: any) => (typeof m === 'string' ? m : (m?.musicFilename || m?.path || '')).split(/[\\/]/).pop())
+      .filter(Boolean);
+    setEditSongsTargetPl(pl);
+    setEditSongsSelectedFilenames(new Set(fnames));
+    setEditSongsSearchQuery('');
+  };
+
+  const playlistMenuActions = {
+    onRename: (pl: any) => { setRenameTarget(pl); setRenameInput(pl.playlistName); },
+    onChangeCover: (pl: any) => setCoverPickerTarget(pl),
+    onEditRules: (pl: any) => setSmartEditorConfig({ visible: true, mode: 'EDIT', targetPlaylist: pl }),
+    onConvertToNormal: handleConvertToNormalPlaylist,
+    onEditSongs: openEditPlaylistSongsModal,
+    onDuplicate: handleDuplicatePlaylist,
+    onDelete: handleDeletePlaylist,
+    onOpenHeaderCreateMenu: () => setHeaderMenuVisible(true),
+    onOpenCreatePlaylistName: () => { setNewPlaylistName(''); setCreateNameModalVisible(true); },
+    onOpenCreateSmartPlaylist: () => setSmartEditorConfig({ visible: true, mode: 'CREATE', targetPlaylist: null }),
+  };
+
+  const filteredSongsForCreate = useMemo(() => {
+    if (!songSearchQuery.trim()) return localLibrary;
+    const q = songSearchQuery.toLowerCase();
+    return localLibrary.filter((sVal: any) => sVal.title?.toLowerCase().includes(q) || sVal.artist?.toLowerCase().includes(q) || sVal.album?.toLowerCase().includes(q));
+  }, [localLibrary, songSearchQuery]);
+
+  const filteredSongsForEdit = useMemo(() => {
+    if (!editSongsSearchQuery.trim()) return localLibrary;
+    const q = editSongsSearchQuery.toLowerCase();
+    return localLibrary.filter((sVal: any) => sVal.title?.toLowerCase().includes(q) || sVal.artist?.toLowerCase().includes(q) || sVal.album?.toLowerCase().includes(q));
+  }, [localLibrary, editSongsSearchQuery]);
+
+  // --- 楽曲関連アクション群 ---
   const availablePlaylistsForSong = useMemo(() => {
     if (!addToPlaylistSong || !localPlaylists) return [];
     const targetFname = addToPlaylistSong.musicFilename?.split(/[\\/]/).pop()?.toLowerCase();
@@ -394,18 +771,23 @@ export const Library = ({
   const handlePressOut = () => { Animated.spring(backButtonScale, { toValue: 1, useNativeDriver: true, bounciness: 15, speed: 20 }).start(); };
 
   const renderBackButton = (onPress: () => void) => {
-    if (Platform.OS === 'ios') {
+    if (Platform.OS === 'ios' && isLiquidGlassAvailable()) {
+      const swiftUIColor = toSwiftUIColor(themeColor);
       return (
-        <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={t('back', language)}>
-          <GlassView
-            glassEffectStyle="regular"
-            isInteractive
-            colorScheme={isDark ? 'dark' : 'light'}
-            style={{ width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}
-          >
-            <SymbolView name="chevron.backward" size={18} weight="medium" tintColor={themeColor} />
-          </GlassView>
-        </Pressable>
+        <SwiftUIHost matchContents colorScheme={isDark ? 'dark' : 'light'}>
+          <SwiftUIButton
+            label={t('back', language)}
+            systemImage="chevron.backward"
+            onPress={onPress}
+            modifiers={[
+              buttonStyle('glass'),
+              controlSize('extraLarge'),
+              labelStyle('iconOnly'),
+              buttonBorderShape('circle'),
+              foregroundStyle(swiftUIColor),
+            ]}
+          />
+        </SwiftUIHost>
       );
     }
 
@@ -421,21 +803,56 @@ export const Library = ({
     );
   };
 
-  const renderHeader = (title: string, rightElement?: React.ReactNode) => (
-    <View style={[styles.navHeader, { 
-      backgroundColor: 'transparent',
-      paddingTop: (insets?.top || 0) + padTopOffset, 
-      height: 44 + (insets?.top || 0) + padTopOffset, 
-      paddingLeft: isLandscape ? Math.max(insets?.left || 0, 15) : 15, 
-      paddingRight: isLandscape ? Math.max(insets?.right || 0, 15) : 15 
-    }]}>
-      <View style={styles.navHeaderLeft}>
+  const renderHeader = (title: string, rightElement?: React.ReactNode, hideTitle?: boolean) => (
+    <View
+      pointerEvents="box-none"
+      style={[
+        styles.navHeader,
+        {
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          right: 0,
+          zIndex: 20,
+          backgroundColor: 'transparent',
+          paddingTop: (insets?.top || 0) + padTopOffset,
+          height: 44 + (insets?.top || 0) + padTopOffset,
+          paddingLeft: isLandscape ? Math.max(insets?.left || 0, 15) : 15,
+          paddingRight: isLandscape ? Math.max(insets?.right || 0, 15) : 15,
+        },
+      ]}
+    >
+      <View pointerEvents="box-none" style={[styles.navHeaderLeft, { backgroundColor: 'transparent' }]}>
         {navStack.length > 1 && (
           renderBackButton(popView)
         )}
       </View>
-      <Text style={[styles.navHeaderTitle, { color: dynamicStyles.text }]} numberOfLines={1}>{title}</Text>
-      <View style={[styles.navHeaderRight, { width: undefined, minWidth: 60, alignItems: 'flex-end', justifyContent: 'center' }]}>
+      <View
+        pointerEvents="none"
+        style={{
+          flex: 1,
+          minWidth: 0,
+          justifyContent: 'center',
+          alignItems: 'center',
+          backgroundColor: 'transparent',
+          paddingHorizontal: 4,
+          opacity: hideTitle ? 0 : 1,
+        }}
+      >
+        <Text
+          style={[styles.navHeaderTitle, { color: dynamicStyles.text, backgroundColor: 'transparent', flex: 0 }]}
+          numberOfLines={1}
+        >
+          {title}
+        </Text>
+      </View>
+      <View
+        pointerEvents="box-none"
+        style={[
+          styles.navHeaderRight,
+          { width: undefined, minWidth: 60, alignItems: 'flex-end', justifyContent: 'center', backgroundColor: 'transparent' },
+        ]}
+      >
         {rightElement}
       </View>
     </View>
@@ -515,9 +932,13 @@ export const Library = ({
               <LibraryCategoryView 
                 category={navStack[1]} dynamicStyles={dynamicStyles} themeColor={themeColor} safePadding={safePadding} insets={insets}
                 localPlaylists={localPlaylists} setLocalPlaylists={setLocalPlaylists} albumsList={albumsList} artistsList={artistsList} localLibrary={localLibrary}
+                allSongsCoverUri={allSongsCoverUri}
                 showPlaylistTypeIcon={showPlaylistTypeIcon} setCurrentSelectionType={setCurrentSelectionType} setCurrentPlaylist={setCurrentPlaylist}
                 setCurrentAlbum={setCurrentAlbum} setCurrentArtist={setCurrentArtist} pushView={pushView} renderHeader={renderHeader} isDark={isDark}
                 language={language}
+                playlistMenuActions={playlistMenuActions}
+                activeMorphRowKey={activeMorphPlaylistKey}
+                onOpenPlaylistRowActionSheet={openPlaylistRowActionSheet}
               />
               <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#000', opacity: layer2Darken }]} />
             </Animated.View>
@@ -547,12 +968,24 @@ export const Library = ({
                 flatListRefPortrait={flatListRefPortrait} flatListRefLandscape={flatListRefLandscape}
                 AnimatedMenuButton={AnimatedMenuButton}
                 language={language}
+                playlistMenuActions={playlistMenuActions}
+                onOpenPlaylistRowActionSheet={openPlaylistRowActionSheet}
+                songRowActions={{
+                  onAddToPlaylist: (s: any) => setAddToPlaylistSong(s),
+                  onEditSong: (s: any) => openEditSongModal(s),
+                  onViewInfo: (s: any) => setSongInfoModalTarget(s),
+                  onRemoveFromPlaylist: (s: any) => handleRemoveFromCurrentPlaylist(s),
+                  onDeletePermanently: (s: any) => handleDeleteSongPermanently(s),
+                }}
+                activeMorphSongKey={activeMorphSongKey}
+                onOpenSongRowActionSheet={openSongRowActionSheet}
               />
             </Animated.View>
           )}
         </View>
       </PanGestureHandler>
 
+      {/* 楽曲用モーダル群（情報・追加・編集・Androidフォールバックアクションシート） */}
       <LibraryModals 
         dynamicStyles={dynamicStyles} themeColor={themeColor} textColor={themeColor} isDark={isDark} isLandscape={isLandscape} width={width} insets={insets}
         actionSheetSong={actionSheetSong} closeActionSheet={closeActionSheet} sheetAnim={sheetAnim}
@@ -565,6 +998,148 @@ export const Library = ({
         editYear={editYear} setEditYear={setEditYear} editLyric={editLyric} setEditLyric={setEditLyric} saveEditedSong={saveEditedSong}
         openEditSongModal={openEditSongModal} setAddToPlaylistSong={setAddToPlaylistSong} setSongInfoModalTargetSongs={setSongInfoModalTarget}
         showPlaylistTypeIcon={showPlaylistTypeIcon} localLibrary={localLibrary} AnimatedCancelButton={AnimatedCancelButton}
+        language={language}
+      />
+
+      {/* 楽曲長押しモーフモーダル */}
+      <SongRowActionModal
+        target={songRowActionTarget}
+        originLayout={songRowActionOriginRef.current}
+        morphProgress={songMorphProgress}
+        onClose={closeSongRowActionSheet}
+        onPlay={(song) => startQueue(songs, song, undefined, collectionContext)}
+        onAddToPlaylist={(song) => setAddToPlaylistSong(song)}
+        onEditSong={(song) => openEditSongModal(song)}
+        onViewInfo={(song) => setSongInfoModalTarget(song)}
+        onRemoveFromPlaylist={(song) => handleRemoveFromCurrentPlaylist(song)}
+        onDeletePermanently={(song) => handleDeleteSongPermanently(song)}
+        showRemoveFromPlaylist={currentSelectionType === 'PLAYLIST' && !currentPlaylist?.isAll}
+        dynamicStyles={dynamicStyles}
+        themeColor={themeColor}
+        isDark={isDark}
+        isLandscape={isLandscape}
+        menuTopOffset={menuTopOffset}
+        width={width}
+        height={height}
+        insets={insets}
+        language={language}
+      />
+
+      {/* プレイリスト行長押し（およびAndroid右上メニュー）モーフモーダル */}
+      <PlaylistRowActionModal 
+        target={playlistRowActionTarget}
+        originLayout={playlistRowActionOriginRef.current}
+        morphProgress={playlistMorphProgress}
+        onClose={closePlaylistRowActionSheet}
+        onOpen={(pl) => {
+          if (navStack.length === 2 && navStack[1] === 'PLAYLISTS') {
+            setCurrentSelectionType('PLAYLIST');
+            setCurrentPlaylist(pl);
+            pushView('SONG_LIST');
+          }
+        }}
+        onRename={playlistMenuActions.onRename}
+        onChangeCover={playlistMenuActions.onChangeCover}
+        onEditRules={playlistMenuActions.onEditRules}
+        onConvertToNormal={playlistMenuActions.onConvertToNormal}
+        onEditSongs={playlistMenuActions.onEditSongs}
+        onDuplicate={playlistMenuActions.onDuplicate}
+        onDelete={playlistMenuActions.onDelete}
+        localLibrary={localLibrary}
+        dynamicStyles={dynamicStyles}
+        themeColor={themeColor}
+        isDark={isDark}
+        isLandscape={isLandscape}
+        menuTopOffset={menuTopOffset}
+        width={width}
+        height={height}
+        insets={insets}
+        language={language}
+      />
+
+      {/* プレイリスト カバー画像選択モーダル */}
+      <PlaylistCoverModals 
+        coverPickerTarget={coverPickerTarget}
+        onCloseCoverPicker={() => setCoverPickerTarget(null)}
+        songCoverPickerTarget={songCoverPickerTarget}
+        onCloseSongCoverPicker={() => setSongCoverPickerTarget(null)}
+        onOpenSongCoverPicker={(pl) => setSongCoverPickerTarget(pl)}
+        onPickFromLibrary={pickFromLibrary}
+        onPickFromCamera={pickFromCamera}
+        onPickFromDocuments={pickFromDocuments}
+        onApplyCover={applyCoverImage}
+        allSongsCoverUri={allSongsCoverUri}
+        localLibrary={localLibrary}
+        dynamicStyles={dynamicStyles}
+        themeColor={themeColor}
+        isDark={isDark}
+        insets={insets}
+        language={language}
+      />
+
+      {/* プレイリスト 新規作成・曲編集・リネームモーダル */}
+      <PlaylistEditModals 
+        headerMenuVisible={headerMenuVisible}
+        onCloseHeaderMenu={() => setHeaderMenuVisible(false)}
+        onOpenCreatePlaylistName={playlistMenuActions.onOpenCreatePlaylistName}
+        onOpenCreateSmartPlaylist={playlistMenuActions.onOpenCreateSmartPlaylist}
+
+        createNameModalVisible={createNameModalVisible}
+        newPlaylistName={newPlaylistName}
+        setNewPlaylistName={setNewPlaylistName}
+        onCloseCreateNameModal={() => setCreateNameModalVisible(false)}
+        onProceedToSongSelection={() => {
+          if (!newPlaylistName.trim()) { Alert.alert(t('alert_timer_error_title', language), t('new_playlist_modal_desc', language)); return; }
+          setCreateNameModalVisible(false);
+          setSelectedSongFilenames(new Set());
+          setSongSearchQuery('');
+          setSelectSongsModalVisible(true);
+        }}
+
+        selectSongsModalVisible={selectSongsModalVisible}
+        filteredSongsForCreate={filteredSongsForCreate}
+        selectedSongFilenames={selectedSongFilenames}
+        setSelectedSongFilenames={setSelectedSongFilenames}
+        songSearchQuery={songSearchQuery}
+        setSongSearchQuery={setSongSearchQuery}
+        onCloseSelectSongsModal={() => setSelectSongsModalVisible(false)}
+        onCreatePlaylistSave={handleCreatePlaylistSave}
+
+        editSongsTargetPl={editSongsTargetPl}
+        filteredSongsForEdit={filteredSongsForEdit}
+        editSongsSelectedFilenames={editSongsSelectedFilenames}
+        setEditSongsSelectedFilenames={setEditSongsSelectedFilenames}
+        editSongsSearchQuery={editSongsSearchQuery}
+        setEditSongsSearchQuery={setEditSongsSearchQuery}
+        onCloseEditSongsModal={() => setEditSongsTargetPl(null)}
+        onSaveEditPlaylistSongs={handleSaveEditPlaylistSongs}
+
+        renameTarget={renameTarget}
+        renameInput={renameInput}
+        setRenameInput={setRenameInput}
+        onCloseRenameModal={() => setRenameTarget(null)}
+        onSaveRename={handleSaveRename}
+
+        dynamicStyles={dynamicStyles}
+        themeColor={themeColor}
+        isDark={isDark}
+        isLandscape={isLandscape}
+        width={width}
+        insets={insets}
+        language={language}
+      />
+
+      {/* スマートプレイリスト編集モーダル */}
+      <SmartPlaylistEditorModal 
+        visible={smartEditorConfig.visible}
+        mode={smartEditorConfig.mode}
+        initialPlaylist={smartEditorConfig.targetPlaylist}
+        onClose={() => setSmartEditorConfig({ visible: false, mode: 'CREATE', targetPlaylist: null })}
+        onSave={handleSaveSmartPlaylist}
+        dynamicStyles={dynamicStyles}
+        themeColor={themeColor}
+        isDark={isDark}
+        insets={insets}
         language={language}
       />
     </GestureHandlerRootView>

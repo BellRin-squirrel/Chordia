@@ -90,6 +90,7 @@ export const InfoScreen = ({
   const [editTrack, setEditTrack] = useState('');
   const [editDisc, setEditDisc] = useState('');
   const [editYear, setEditYear] = useState('');
+  const [editIsrc, setEditIsrc] = useState('');
   const [editLyric, setEditLyric] = useState('');
 
   const menuItems = [
@@ -171,6 +172,7 @@ export const InfoScreen = ({
     setEditTrack(getCommonValue(songs, 'track', isMulti ? keepStr : ''));
     setEditDisc(getCommonValue(songs, 'disc', isMulti ? keepStr : ''));
     setEditYear(getCommonValue(songs, 'year', isMulti ? keepStr : ''));
+    setEditIsrc(getCommonValue(songs, 'isrc', isMulti ? keepStr : ''));
     setEditLyric(getCommonValue(songs, 'lyric', isMulti ? keepStr : ''));
     pushView('EDIT_SONG');
   };
@@ -189,6 +191,7 @@ export const InfoScreen = ({
         if (editTrack !== keepStr) updated.track = editTrack.trim() ? parseInt(editTrack.trim(), 10) : undefined;
         if (editDisc !== keepStr) updated.disc = editDisc.trim() ? parseInt(editDisc.trim(), 10) : undefined;
         if (editYear !== keepStr) updated.year = editYear.trim() ? parseInt(editYear.trim(), 10) : undefined;
+        if (editIsrc !== keepStr) updated.isrc = editIsrc.trim() ? editIsrc.trim().toUpperCase() : undefined;
         if (editLyric !== keepStr) updated.lyric = editLyric;
         return updated;
       }
@@ -417,7 +420,7 @@ export const InfoScreen = ({
                   dynamicStyles={dynamicStyles} themeColor={themeColor} textColor={textColor} safePadding={safePadding}
                   editingTargetSongs={editingTargetSongs} editTitle={editTitle} setEditTitle={setEditTitle} editArtist={editArtist} setEditArtist={setEditArtist}
                   editAlbum={editAlbum} setEditAlbum={setEditAlbum} editTrack={editTrack} setEditTrack={setEditTrack} editDisc={editDisc} setEditDisc={setEditDisc}
-                  editYear={editYear} setEditYear={setEditYear} editLyric={editLyric} setEditLyric={setEditLyric} saveEditedSongs={saveEditedSongs} renderHeader={renderHeader}
+                  editYear={editYear} setEditYear={setEditYear} editIsrc={editIsrc} setEditIsrc={setEditIsrc} editLyric={editLyric} setEditLyric={setEditLyric} saveEditedSongs={saveEditedSongs} renderHeader={renderHeader}
                   language={language}
                 />
               )}

@@ -540,4 +540,7 @@ export const de: Record<string, string> = {
 
   bg_mix_setting: 'Hintergrund-Farbmischung',
   bg_mix_desc: 'Passen Sie an, wie stark die Designfarbe mit dem Hintergrund gemischt wird.',
+
+  isrc_code: 'ISRC (Musik-Haptik / ID)',
+  search_placeholder: 'Suchen',
 };

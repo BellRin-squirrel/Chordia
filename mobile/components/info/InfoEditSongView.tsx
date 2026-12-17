@@ -12,6 +12,7 @@ export const InfoEditSongView = ({
   editingTargetSongs = [],
   editTitle, setEditTitle, editArtist, setEditArtist, editAlbum, setEditAlbum,
   editTrack, setEditTrack, editDisc, setEditDisc, editYear, setEditYear,
+  editIsrc, setEditIsrc,
   editLyric, setEditLyric, saveEditedSongs, renderHeader, language = 'ja'
 }: any) => {
   const isMulti = editingTargetSongs.length > 1;
@@ -170,6 +171,29 @@ export const InfoEditSongView = ({
                 keyboardType={editYear === keepStr ? 'default' : 'number-pad'} 
               />
             </View>
+          </View>
+
+          {/* ★ ISRC 入力欄（ミュージックの触覚に対応） */}
+          <View>
+            <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: 'bold', marginBottom: 6, marginLeft: 4 }}>
+              {t('isrc_code', language)}
+            </Text>
+            <TextInput 
+              style={{ 
+                height: 48, borderRadius: 14, paddingHorizontal: 14, 
+                backgroundColor: dynamicStyles.card, 
+                color: editIsrc === keepStr ? dynamicStyles.subText : dynamicStyles.text, 
+                fontSize: 15, fontWeight: '600', borderWidth: 1, borderColor: dynamicStyles.border,
+                fontVariant: ['tabular-nums']
+              }} 
+              value={editIsrc} 
+              onChangeText={(text) => setEditIsrc && setEditIsrc(text.toUpperCase().replace(/[^A-Z0-9]/g, ''))} 
+              placeholder="JPPO02100860" 
+              placeholderTextColor={dynamicStyles.subText} 
+              maxLength={12}
+              autoCapitalize="characters"
+              autoCorrect={false}
+            />
           </View>
 
           <View style={{ marginTop: 5 }}>

@@ -539,4 +539,7 @@ export const ja: Record<string, string> = {
 
   bg_mix_setting: '背景のカラー割合',
   bg_mix_desc: '外観モードの色（白/黒）とテーマカラーの混ぜ具合を調整します。',
+
+  isrc_code: 'ISRC (触覚・識別コード)',
+  search_placeholder: '検索',
 };

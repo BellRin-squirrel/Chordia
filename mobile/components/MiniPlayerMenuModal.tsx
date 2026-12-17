@@ -11,13 +11,13 @@ import {
   StyleSheet,
   Platform,
   FlatList,
-  ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { getPlaylistFirstArt, getPlaylistSongs } from '../utils/playlistEvaluator';
 import { LanguageCode, t } from '../utils/i18n';
+import { LiquidGlassMenuCard, LiquidGlassMenuItem } from './library/LiquidGlassMenuCard';
 
 const DEFAULT_ICON = require('../assets/images/icon.png');
 
@@ -43,18 +43,6 @@ interface MiniPlayerMenuModalProps {
   onDeleteFromLibrary: () => void;
   onAddSongToPlaylists: (selectedPlaylistIds: Set<string>) => Promise<void>;
 }
-
-const LiquidGlassMenuOption = ({ children, onPress, style }: any) => {
-  return (
-    <TouchableOpacity
-      onPress={onPress}
-      activeOpacity={0.6}
-      style={style}
-    >
-      {children}
-    </TouchableOpacity>
-  );
-};
 
 export const MiniPlayerMenuModal: React.FC<MiniPlayerMenuModalProps> = ({
   visible,
@@ -94,7 +82,6 @@ export const MiniPlayerMenuModal: React.FC<MiniPlayerMenuModalProps> = ({
   const morphProgress = useRef(new Animated.Value(0)).current;
   const isClosingRef = useRef(false);
 
-  // プレイリストプレビューと完全一致させるカードサイズ
   const targetCardWidth = Math.min(isLandscape ? 900 : 500, width - 24);
   const targetCardHeight = 96;
 
@@ -208,6 +195,62 @@ export const MiniPlayerMenuModal: React.FC<MiniPlayerMenuModalProps> = ({
     outputRange: [0, 0.2, 1],
   });
 
+  const menuItems: LiquidGlassMenuItem[] = [
+    {
+      key: 'add_to_playlist',
+      label: t('add_to_playlist', language),
+      sfSymbol: 'plus.circle',
+      ionicon: 'add-circle-outline',
+      onPress: () => setMode('ADD_TO_PLAYLIST'),
+    },
+    {
+      key: 'navigate_toggle',
+      label: t('menu_navigate', language),
+      sfSymbol: isNavExpanded ? 'chevron.up' : 'chevron.down',
+      ionicon: isNavExpanded ? 'chevron-up' : 'chevron-down',
+      onPress: () => setIsNavExpanded((prev) => !prev),
+    },
+    ...(isNavExpanded
+      ? [
+          {
+            key: 'nav_playlist',
+            label: t('navigate_to_playlist', language),
+            sfSymbol: 'music.note.list',
+            ionicon: 'musical-notes-outline',
+            isSubItem: true,
+            onPress: () => closeWithAnim(onNavigateToPlaylist),
+          },
+          {
+            key: 'nav_album',
+            label: t('navigate_to_album', language),
+            sfSymbol: 'opticaldisc',
+            ionicon: 'disc-outline',
+            isSubItem: true,
+            onPress: () => closeWithAnim(onNavigateToAlbum),
+          },
+          {
+            key: 'nav_artist',
+            label: t('navigate_to_artist', language),
+            sfSymbol: 'music.mic',
+            ionicon: 'mic-outline',
+            isSubItem: true,
+            onPress: () => closeWithAnim(onNavigateToArtist),
+          },
+        ]
+      : []),
+    {
+      key: 'delete_library',
+      label: t('delete_from_library_menu', language),
+      sfSymbol: 'trash',
+      ionicon: 'trash-outline',
+      role: 'destructive',
+      fullWidth: isLandscape && !isNavExpanded ? false : undefined,
+      onPress: () => closeWithAnim(onDeleteFromLibrary),
+    },
+  ];
+
+  const maxMenuHeight = Math.max(120, height - menuTopOffset - Math.max(insets?.bottom || 0, 20) - 180);
+
   return (
     <Modal visible={visible} transparent animationType="none" supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
       <TouchableWithoutFeedback onPress={() => closeWithAnim()}>
@@ -221,7 +264,6 @@ export const MiniPlayerMenuModal: React.FC<MiniPlayerMenuModalProps> = ({
             paddingBottom: Math.max(insets?.bottom || 0, 20) + 15,
           }}
         >
-          {/* ★ PlaylistRowActionModal と完全に同じぼかしオーバーレイ */}
           <BlurView
             intensity={Platform.OS === 'ios' ? 35 : 45}
             tint={isDark ? 'dark' : 'light'}
@@ -243,16 +285,16 @@ export const MiniPlayerMenuModal: React.FC<MiniPlayerMenuModalProps> = ({
             >
               {mode === 'MENU' ? (
                 <>
-                  {/* プレビューカード（PlaylistRowActionModal と全く同一のサイズ・角丸・影・エフェクト） */}
+                  {/* プレビューカード */}
                   <Animated.View style={{ transform: headerTransform }}>
                     <TouchableOpacity
                       activeOpacity={0.88}
                       onPress={() => closeWithAnim(onNavigateToAlbum)}
                       style={{
                         borderRadius: 26,
-                        overflow: 'hidden',
-                        borderWidth: 1,
-                        borderColor: isDark ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.65)',
+                        overflow: useLiquidGlass ? 'visible' : 'hidden',
+                        borderWidth: useLiquidGlass ? 0 : StyleSheet.hairlineWidth,
+                        borderColor: isDark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.08)',
                         shadowColor: '#000',
                         shadowOffset: { width: 0, height: 10 },
                         shadowOpacity: isDark ? 0.4 : 0.18,
@@ -264,8 +306,9 @@ export const MiniPlayerMenuModal: React.FC<MiniPlayerMenuModalProps> = ({
                         <GlassView
                           pointerEvents="none"
                           glassEffectStyle="regular"
+                          isInteractive
                           colorScheme={isDark ? 'dark' : 'light'}
-                          style={StyleSheet.absoluteFill}
+                          style={[StyleSheet.absoluteFill, { borderRadius: 26 }]}
                         />
                       ) : (
                         <BlurView
@@ -299,182 +342,18 @@ export const MiniPlayerMenuModal: React.FC<MiniPlayerMenuModalProps> = ({
                     </TouchableOpacity>
                   </Animated.View>
 
-                  {/* 下部メニュー一覧コンテナ（PlaylistRowActionModal と全く同一のフロストガラス仕様） */}
-                  <Animated.View style={{ opacity: menuOpacity }}>
-                    <View
-                      style={{
-                        borderRadius: 24,
-                        overflow: 'hidden',
-                        borderWidth: 1,
-                        borderColor: isDark ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.65)',
-                        shadowColor: '#000',
-                        shadowOffset: { width: 0, height: 12 },
-                        shadowOpacity: isDark ? 0.45 : 0.2,
-                        shadowRadius: 24,
-                        elevation: 12,
-                      }}
-                    >
-                      {useLiquidGlass ? (
-                        <GlassView
-                          pointerEvents="none"
-                          glassEffectStyle="regular"
-                          colorScheme={isDark ? 'dark' : 'light'}
-                          style={StyleSheet.absoluteFill}
-                        />
-                      ) : (
-                        <BlurView
-                          intensity={isDark ? 80 : 95}
-                          tint={isDark ? 'dark' : 'light'}
-                          style={[StyleSheet.absoluteFill, { backgroundColor: isDark ? 'rgba(28,28,32,0.72)' : 'rgba(255,255,255,0.75)' }]}
-                        />
-                      )}
-
-                      <ScrollView
-                        bounces={false}
-                        style={{ flexGrow: 0 }}
-                        contentContainerStyle={[
-                          { paddingVertical: 0 },
-                          isLandscape && { flexDirection: 'row', flexWrap: 'wrap' },
-                        ]}
-                        showsVerticalScrollIndicator={false}
-                      >
-                        <LiquidGlassMenuOption
-                          isDark={isDark}
-                          style={{
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            padding: 14,
-                            gap: 12,
-                            width: isLandscape ? `${50}%` : undefined,
-                            borderBottomWidth: StyleSheet.hairlineWidth,
-                            borderBottomColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)',
-                          }}
-                          onPress={() => setMode('ADD_TO_PLAYLIST')}
-                        >
-                          <Ionicons name="add-circle-outline" size={22} color={themeColor} />
-                          <Text style={{ color: dynamicStyles.text, fontSize: 16, fontWeight: '600' }}>
-                            {t('add_to_playlist', language)}
-                          </Text>
-                          <Ionicons name="chevron-forward" size={16} color={dynamicStyles.subText} />
-                        </LiquidGlassMenuOption>
-
-                        <LiquidGlassMenuOption
-                          isDark={isDark}
-                          style={{
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            padding: 14,
-                            width: isLandscape ? `${50}%` : undefined,
-                            borderBottomWidth: StyleSheet.hairlineWidth,
-                            borderBottomColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)',
-                          }}
-                          onPress={() => setIsNavExpanded((prev) => !prev)}
-                        >
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                            <Ionicons name="arrow-redo-outline" size={22} color={themeColor} />
-                            <Text style={{ color: dynamicStyles.text, fontSize: 16, fontWeight: '600' }}>
-                              {t('menu_navigate', language)}
-                            </Text>
-                          </View>
-                          <Ionicons name={isNavExpanded ? 'chevron-up' : 'chevron-down'} size={18} color={dynamicStyles.subText} />
-                        </LiquidGlassMenuOption>
-
-                        {isNavExpanded && (
-                          <View
-                            style={{
-                              backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)',
-                              borderBottomWidth: StyleSheet.hairlineWidth,
-                              borderBottomColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)',
-                              width: isLandscape ? '100%' : undefined,
-                              flexDirection: isLandscape ? 'row' : undefined,
-                              flexWrap: isLandscape ? 'wrap' : undefined,
-                            }}
-                          >
-                            <LiquidGlassMenuOption
-                              isDark={isDark}
-                              style={{
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                paddingVertical: 12,
-                                paddingHorizontal: 14,
-                                paddingLeft: 24,
-                                gap: 12,
-                                width: isLandscape ? `${100 / landscapeMenuColumns}%` : undefined,
-                                borderBottomWidth: StyleSheet.hairlineWidth,
-                                borderBottomColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)',
-                              }}
-                              onPress={() => closeWithAnim(onNavigateToPlaylist)}
-                            >
-                              <Ionicons name="musical-notes-outline" size={20} color={themeColor} />
-                              <Text style={{ color: dynamicStyles.text, fontSize: 15, fontWeight: '500' }}>
-                                {t('navigate_to_playlist', language)}
-                              </Text>
-                              <Ionicons name="chevron-forward" size={16} color={dynamicStyles.subText} />
-                            </LiquidGlassMenuOption>
-
-                            <LiquidGlassMenuOption
-                              isDark={isDark}
-                              style={{
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                paddingVertical: 12,
-                                paddingHorizontal: 14,
-                                paddingLeft: 24,
-                                gap: 12,
-                                width: isLandscape ? `${100 / landscapeMenuColumns}%` : undefined,
-                                borderBottomWidth: StyleSheet.hairlineWidth,
-                                borderBottomColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)',
-                              }}
-                              onPress={() => closeWithAnim(onNavigateToAlbum)}
-                            >
-                              <Ionicons name="disc-outline" size={20} color={themeColor} />
-                              <Text style={{ color: dynamicStyles.text, fontSize: 15, fontWeight: '500' }}>
-                                {t('navigate_to_album', language)}
-                              </Text>
-                              <Ionicons name="chevron-forward" size={16} color={dynamicStyles.subText} />
-                            </LiquidGlassMenuOption>
-
-                            <LiquidGlassMenuOption
-                              isDark={isDark}
-                              style={{
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                paddingVertical: 12,
-                                paddingHorizontal: 14,
-                                paddingLeft: 24,
-                                gap: 12,
-                                width: isLandscape ? `${100 / landscapeMenuColumns}%` : undefined,
-                              }}
-                              onPress={() => closeWithAnim(onNavigateToArtist)}
-                            >
-                              <Ionicons name="mic-outline" size={20} color={themeColor} />
-                              <Text style={{ color: dynamicStyles.text, fontSize: 15, fontWeight: '500' }}>
-                                {t('navigate_to_artist', language)}
-                              </Text>
-                              <Ionicons name="chevron-forward" size={16} color={dynamicStyles.subText} />
-                            </LiquidGlassMenuOption>
-                          </View>
-                        )}
-
-                        <LiquidGlassMenuOption
-                          isDark={isDark}
-                          style={{
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            padding: 14,
-                            gap: 12,
-                            width: isLandscape ? `${50}%` : undefined,
-                          }}
-                          onPress={() => closeWithAnim(onDeleteFromLibrary)}
-                        >
-                          <Ionicons name="trash-outline" size={22} color="#ef4444" />
-                          <Text style={{ color: '#ef4444', fontSize: 16, fontWeight: '600' }}>
-                            {t('delete_from_library_menu', language)}
-                          </Text>
-                        </LiquidGlassMenuOption>
-                      </ScrollView>
-                    </View>
+                  {/* ネイティブ Liquid Glass メニュー項目一覧 */}
+                  <Animated.View style={{ opacity: menuOpacity, flexShrink: 1 }}>
+                    <LiquidGlassMenuCard
+                      items={menuItems}
+                      cardWidth={targetCardWidth}
+                      maxHeight={maxMenuHeight}
+                      isDark={isDark}
+                      isLandscape={isLandscape}
+                      columns={isLandscape ? (landscapeMenuColumns === 3 ? 3 : 2) : 1}
+                      themeColor={themeColor}
+                      dynamicStyles={dynamicStyles}
+                    />
                   </Animated.View>
                 </>
               ) : (

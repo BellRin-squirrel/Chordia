@@ -415,12 +415,14 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
 
     try {
       if (engineToUse === 'rntp') {
-        // ★ タップされた目的の曲の URI を待機対象としてセット
         const targetUri = song?.localMusicUri || `${song?.title}:::${song?.artist}`;
         expectedTrackUriRef.current = targetUri;
 
-        await rntp.ensureRNTPInitialized();
         expoAudio.clearExpoResources();
+        if (Platform.OS === 'ios') {
+          iosEq.setEngineMode('rntp');
+        }
+        await rntp.ensureRNTPInitialized();
         await TrackPlayer.reset();
 
         const tracks = activeQueue.map((s, idx) => ({
@@ -471,6 +473,7 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
               }
               sync.sendNowPlayingUpdate(Math.floor(targetSeconds));
             } else {
+              void applySoundCheckForSongRef.current(song);
               setIsPlaying(false);
             }
           } catch (e) {
@@ -481,6 +484,9 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
       } else {
         expectedTrackUriRef.current = null;
         await rntp.clearRNTPNotification();
+        if (Platform.OS === 'ios') {
+          iosEq.setEngineMode('expo-av');
+        }
         const isLoopOne = queueMgr.loopRef.current === 'ONE';
         await expoAudio.initExpoAudioPlayer(song, isLoopOne, targetSeconds > 0 ? false : shouldPlay, setIsPlaying);
         void applySoundCheckForSongRef.current(song);
@@ -505,8 +511,6 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
       queueMgr.currentSongRef.current = song;
       queueMgr.updateQueueIndexes(startIndex, activeQueue);
 
-      // ★ RNTP 以外のエンジン（Expo-Audio 等）の場合のみここで記録。
-      // RNTP は下の PlaybackActiveTrackChanged イベントで目的の曲到達時に確実に1回記録されます。
       if (!skipSaveHistory && engineToUse !== 'rntp') {
         sync.saveHistory(song);
       }
@@ -587,7 +591,7 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
 
       if (Platform.OS === 'ios') {
         const hasVolAdjustment = appVolumeSettingRef.current.multiplier !== 1.0;
-        const shouldBeIOSEQ = payload.enabled || soundCheckEnabledRef.current || hasVolAdjustment;
+        const shouldBeIOSEQ = payload.enabled || soundCheckEnabledRef.current || hasVolumeSetting;
         const needsEngineSwitch = (shouldBeIOSEQ !== iosEq.isIOSEQActiveRef.current);
 
         if (!needsEngineSwitch) {
@@ -623,13 +627,15 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
 
   const changeAudioEngine = async (newEngine: AudioEngineType) => {
     if (newEngine === audioEngineRef.current) return;
+
+    const previousEngine = audioEngineRef.current;
     const wasPlaying = isPlayingRef.current;
     const current = queueMgr.currentSongRef.current;
 
     let curPositionMs = 0;
     if (iosEq.isIOSEQActiveRef.current) {
       curPositionMs = iosEq.getPositionIOS() * 1000;
-    } else if (audioEngineRef.current === 'rntp') {
+    } else if (previousEngine === 'rntp') {
       try {
         curPositionMs = (await TrackPlayer.getPosition()) * 1000;
       } catch (e) {}
@@ -647,16 +653,24 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
 
     if (Platform.OS === 'ios' && iosEq.isIOSEQActiveRef.current) {
       iosEq.setEngineMode(newEngine);
+      if (newEngine === 'rntp') {
+        sync.sendNowPlayingUpdate();
+      }
       return;
     }
 
-    if (current && queueMgr.activeQueueRef.current.length > 0) {
-      if (audioEngineRef.current === 'rntp') {
-        await rntp.clearRNTPNotification();
-      } else {
-        expoAudio.clearExpoResources();
-      }
+    // 切り替え前のエンジンリソースを確実に停止・クリーンアップする
+    if (previousEngine === 'rntp') {
+      await rntp.clearRNTPNotification();
+    } else {
+      expoAudio.clearExpoResources();
+    }
 
+    if (Platform.OS === 'ios') {
+      iosEq.setEngineMode(newEngine);
+    }
+
+    if (current && queueMgr.activeQueueRef.current.length > 0) {
       setTimeout(() => {
         loadAndPlayInternalRef.current(
           current,
@@ -667,7 +681,7 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
           newEngine,
           true
         );
-      }, 100);
+      }, 120);
     }
   };
 
@@ -1044,12 +1058,10 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
         const newSong = event.track.originalData;
         const currentTrackUri = newSong.localMusicUri || `${newSong.title}:::${newSong.artist}`;
 
-        // ★ 初期ロード時：目的の曲（expectedTrackUriRef）と一致しないゴミイベント（例: 先頭のHenceforth）を破棄
         if (expectedTrackUriRef.current !== null) {
           if (expectedTrackUriRef.current !== currentTrackUri) {
             return;
           }
-          // 目的の曲に到達したのでガードを解除
           expectedTrackUriRef.current = null;
         }
 
@@ -1077,7 +1089,6 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
           queueMgr.updateQueueIndexes(idx, activeQueue);
         }
 
-        // 直前に記録した曲と同じなら重複記録しない
         if (lastRecordedTrackUriRef.current !== currentTrackUri) {
           lastRecordedTrackUriRef.current = currentTrackUri;
           sync.saveHistory(newSong);

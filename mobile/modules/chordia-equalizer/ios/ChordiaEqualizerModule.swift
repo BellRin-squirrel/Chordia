@@ -134,9 +134,17 @@ public class ChordiaEqualizerModule: Module {
         return
       }
       if self.isNativePlayerActive {
-        self.applyAudioSessionCategory(activate: false, forceExclusive: false)
-        self.updateRemoteCommandsState()
+        self.applyAudioSessionCategory(activate: self.isNodePlaying, forceExclusive: false)
+        if mode == "rntp" {
+          self.setupRemoteCommands()
+        } else {
+          self.clearRemoteCommandTargets()
+          self.updateRemoteCommandsState()
+        }
         self.refreshNowPlayingInfo()
+      } else {
+        // RNTP / ExpoAudio (JSエンジン) 側での再生切り替え時にセッションカテゴリのみ同期
+        self.applyAudioSessionCategory(activate: false, forceExclusive: false)
       }
     }
 

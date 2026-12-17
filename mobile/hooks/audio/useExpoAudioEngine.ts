@@ -12,12 +12,6 @@ export const useExpoAudioEngine = (onTrackEnded: () => void) => {
     onTrackEndedRef.current = onTrackEnded;
   }, [onTrackEnded]);
 
-  useEffect(() => {
-    setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true }).catch((error) => {
-      console.error('[ExpoAudio] Failed to enable background playback:', error);
-    });
-  }, []);
-
   const [playbackStatusExpo, setPlaybackStatusExpo] = useState({
     positionMillis: 0,
     durationMillis: 0,
@@ -29,10 +23,6 @@ export const useExpoAudioEngine = (onTrackEnded: () => void) => {
       await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true });
     } catch (e) {}
   };
-
-  useEffect(() => {
-    configureExpoAudioMode();
-  }, []);
 
   // ★ 前のインスタンスを確実に完全同期停止・破棄するクリーンアップ
   const clearExpoResources = () => {
