@@ -1,0 +1,7 @@
+{
+  "platforms": ["apple"],
+  "apple": {
+    "podspecPath": "chordia-native-menu.podspec",
+    "modules": ["ChordiaNativeMenuModule"]
+  }
+}
