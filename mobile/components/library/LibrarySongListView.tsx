@@ -233,7 +233,7 @@ const SongListRow = React.memo<SongListRowProps>(({
             iconSize={16}
             tintColor={textColor}
             buttonBackgroundColor={isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)'}
-            style={{ width: 38, height: 38, marginLeft: 8 }}
+            style={{ width: 38, height: 38, marginLeft: 8, flexShrink: 0 }}
             onMenuItemSelected={handleNativeSelect}
           />
         ) : (

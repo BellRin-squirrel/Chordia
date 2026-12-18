@@ -9,30 +9,27 @@ public final class ChordiaNativeMenuView: ExpoView {
   private var iconName: String = "ellipsis"
   private var iconSize: Double = 16.0
   private var iconTintColor: UIColor = .label
+  private var buttonBgColor: UIColor = .clear
 
   public required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
 
-    button.translatesAutoresizingMaskIntoConstraints = false
     button.showsMenuAsPrimaryAction = true
-    button.clipsToBounds = true
+    button.backgroundColor = .clear
     addSubview(button)
-
-    NSLayoutConstraint.activate([
-      button.leadingAnchor.constraint(equalTo: leadingAnchor),
-      button.trailingAnchor.constraint(equalTo: trailingAnchor),
-      button.topAnchor.constraint(equalTo: topAnchor),
-      button.bottomAnchor.constraint(equalTo: bottomAnchor)
-    ])
 
     updateAppearance()
   }
 
   public override func layoutSubviews() {
     super.layoutSubviews()
-    let radius = min(bounds.width, bounds.height) / 2.0
-    if button.layer.cornerRadius != radius {
-      button.layer.cornerRadius = radius
+    button.frame = bounds
+    if #unavailable(iOS 15.0) {
+      let radius = min(bounds.width, bounds.height) / 2.0
+      if button.layer.cornerRadius != radius {
+        button.layer.cornerRadius = radius
+        button.clipsToBounds = true
+      }
     }
   }
 
@@ -66,7 +63,8 @@ public final class ChordiaNativeMenuView: ExpoView {
   }
 
   func setButtonBackgroundColor(_ color: UIColor?) {
-    button.backgroundColor = color ?? .clear
+    buttonBgColor = color ?? .clear
+    updateAppearance()
   }
 
   private func updateAppearance() {
@@ -77,11 +75,15 @@ public final class ChordiaNativeMenuView: ExpoView {
       var config = UIButton.Configuration.plain()
       config.image = image
       config.baseForegroundColor = iconTintColor
+      config.cornerStyle = .capsule
+      config.background.backgroundColor = buttonBgColor
       config.contentInsets = .zero
+      button.backgroundColor = .clear
       button.configuration = config
     } else {
       button.setImage(image, for: .normal)
       button.tintColor = iconTintColor
+      button.backgroundColor = buttonBgColor
     }
   }
 
@@ -111,9 +113,6 @@ public final class ChordiaNativeMenuView: ExpoView {
     let menuChildren: [UIMenuElement] = sections
       .filter { !$0.isEmpty }
       .map { group in
-        if sections.count == 1 {
-          return UIMenu(title: "", options: .displayInline, children: group)
-        }
         return UIMenu(title: "", options: .displayInline, children: group)
       }
 
