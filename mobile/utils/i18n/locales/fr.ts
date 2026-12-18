@@ -542,4 +542,8 @@ export const fr: Record<string, string> = {
 
   isrc_code: 'ISRC (Retour haptique / ID)',
   search_placeholder: 'Rechercher',
+
+  pin_item: 'Épingler',
+  unpin_item: 'Désépingler',
+  next_step_btn: 'Suivant',
 };

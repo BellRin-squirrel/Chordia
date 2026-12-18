@@ -39,6 +39,8 @@ interface PlaylistSwiftUIMenuProps {
   language?: string;
   controlSizeMode?: 'regular' | 'small' | 'large' | 'mini' | 'extraLarge';
   compactPlain?: boolean;
+  isPinned?: boolean;
+  onTogglePin?: (pl: any) => void;
   onRename: (pl: any) => void;
   onChangeCover: (pl: any) => void;
   onEditRules: (pl: any) => void;
@@ -56,6 +58,8 @@ export const PlaylistSwiftUIMenu: React.FC<PlaylistSwiftUIMenuProps> = ({
   language = 'ja',
   controlSizeMode = 'extraLarge',
   compactPlain = false,
+  isPinned = false,
+  onTogglePin,
   onRename,
   onChangeCover,
   onEditRules,
@@ -87,6 +91,16 @@ export const PlaylistSwiftUIMenu: React.FC<PlaylistSwiftUIMenuProps> = ({
           />,
         ]
       : [
+          ...(onTogglePin
+            ? [
+                <SwiftUIButton
+                  key="pin"
+                  label={isPinned ? t('unpin_item', language) : t('pin_item', language)}
+                  systemImage={isPinned ? 'pin.slash' : 'pin'}
+                  onPress={() => setTimeout(() => onTogglePin(playlist), 100)}
+                />,
+              ]
+            : []),
           <SwiftUIButton
             key="rename"
             label={t('rename_playlist', language)}
@@ -139,7 +153,6 @@ export const PlaylistSwiftUIMenu: React.FC<PlaylistSwiftUIMenuProps> = ({
         ];
 
     if (compactPlain) {
-      // HStack(glassEffect) 内に直接マウントするプレーンな SwiftUI Menu（Host不要）
       return (
         <SwiftUIMenu
           label={

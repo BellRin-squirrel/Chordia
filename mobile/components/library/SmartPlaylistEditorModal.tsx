@@ -12,7 +12,7 @@ const createDefaultFilter = (tag: string = 'artist'): any => {
     type: 'filter',
     tag,
     op: isNum ? 'equals' : 'contains',
-    val: isNum ? '' : '',
+    val: '',
   };
 };
 
@@ -23,7 +23,7 @@ const createDefaultGroup = (): any => ({
 });
 
 export const SmartPlaylistEditorModal = ({
-  visible, mode = 'CREATE', initialPlaylist = null,
+  visible, mode = 'CREATE', initialPlaylist = null, initialName = '',
   onClose, onSave, dynamicStyles, themeColor, isDark, insets, language = 'ja'
 }: any) => {
   const { width } = useWindowDimensions();
@@ -31,6 +31,8 @@ export const SmartPlaylistEditorModal = ({
 
   const [playlistName, setPlaylistName] = useState('');
   const [rootGroup, setRootGroup] = useState<any>(createDefaultGroup());
+
+  const hasPresetName = mode === 'CREATE' && typeof initialName === 'string' && initialName.trim().length > 0;
 
   const tagOptions = useMemo(() => [
     { key: 'title', label: t('smart_title_rule', language), type: 'string' },
@@ -81,22 +83,23 @@ export const SmartPlaylistEditorModal = ({
           setRootGroup(createDefaultGroup());
         }
       } else {
-        setPlaylistName('');
+        setPlaylistName(initialName ? initialName.trim() : '');
         setRootGroup(createDefaultGroup());
       }
     }
-  }, [visible, mode, initialPlaylist]);
+  }, [visible, mode, initialPlaylist, initialName]);
 
   const openPicker = (title: string, options: { key: string; label: string }[], onSelect: (key: string) => void) => {
     setPickerConfig({ visible: true, title, options, onSelect });
   };
 
   const handleSave = () => {
-    if (mode === 'CREATE' && !playlistName.trim()) {
+    const finalName = (hasPresetName ? initialName : playlistName).trim();
+    if (mode === 'CREATE' && !finalName) {
       alert(t('new_playlist_modal_desc', language));
       return;
     }
-    onSave(playlistName.trim(), rootGroup);
+    onSave(finalName, rootGroup);
   };
 
   const updateItemInGroup = (group: any, path: number[], updater: (item: any) => any): any => {
@@ -182,7 +185,7 @@ export const SmartPlaylistEditorModal = ({
       if (key === 'tag') {
         const isNum = ['year', 'track', 'disc', 'bpm'].includes(value);
         updated.op = isNum ? 'equals' : 'contains';
-        updated.val = isNum ? '' : '';
+        updated.val = '';
       }
       if (key === 'op' && value === 'range' && !Array.isArray(updated.val)) {
         updated.val = ['', ''];
@@ -337,18 +340,25 @@ export const SmartPlaylistEditorModal = ({
         >
           <View style={[s.modalCard, { backgroundColor: dynamicStyles.card, borderColor: dynamicStyles.border }]}>
             <View style={s.modalHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0, marginRight: 10 }}>
                 <Ionicons name="flash" size={20} color={themeColor} />
-                <Text style={[s.modalTitle, { color: dynamicStyles.text }]}>
-                  {mode === 'CREATE' ? t('smart_create_title', language) : t('smart_edit_title', language)}
-                </Text>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={[s.modalTitle, { color: dynamicStyles.text }]} numberOfLines={1}>
+                    {mode === 'CREATE' ? t('smart_create_title', language) : t('smart_edit_title', language)}
+                  </Text>
+                  {hasPresetName && (
+                    <Text style={{ color: dynamicStyles.subText, fontSize: 12, marginTop: 2 }} numberOfLines={1}>
+                      {initialName.trim()}
+                    </Text>
+                  )}
+                </View>
               </View>
               <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
                 <Ionicons name="close-circle" size={26} color={dynamicStyles.subText} />
               </TouchableOpacity>
             </View>
 
-            {mode === 'CREATE' && (
+            {mode === 'CREATE' && !hasPresetName && (
               <View style={{ marginBottom: 14 }}>
                 <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: 'bold', marginBottom: 4 }}>
                   {t('smart_name_label', language)}
@@ -359,7 +369,7 @@ export const SmartPlaylistEditorModal = ({
                   onChangeText={setPlaylistName}
                   placeholder={t('smart_name_placeholder', language)}
                   placeholderTextColor={dynamicStyles.subText}
-                  autoFocus={mode === 'CREATE'}
+                  autoFocus
                 />
               </View>
             )}

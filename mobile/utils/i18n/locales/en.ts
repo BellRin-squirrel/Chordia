@@ -543,4 +543,8 @@ export const en: Record<string, string> = {
 
   isrc_code: 'ISRC (Music Haptics / ID)',
   search_placeholder: 'Search',
+
+  pin_item: 'Pin',
+  unpin_item: 'Unpin',
+  next_step_btn: 'Next',
 };

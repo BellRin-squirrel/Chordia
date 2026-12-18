@@ -543,4 +543,8 @@ export const es: Record<string, string> = {
 
   isrc_code: 'ISRC (Háptica / Código ID)',
   search_placeholder: 'Buscar',
+
+  pin_item: 'Fijar',
+  unpin_item: 'Desfijar',
+  next_step_btn: 'Siguiente',
 };

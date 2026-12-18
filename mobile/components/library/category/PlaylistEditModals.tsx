@@ -5,7 +5,6 @@ import {
   KeyboardAvoidingView, Platform, type StyleProp, type ViewStyle 
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { isLiquidGlassAvailable } from 'expo-glass-effect';
 import { t } from '../../../utils/i18n';
 
 const DEFAULT_ICON = require('../../../assets/images/icon.png');
@@ -55,6 +54,7 @@ interface PlaylistEditModalsProps {
   onOpenCreateSmartPlaylist: () => void;
 
   createNameModalVisible: boolean;
+  createNameMode?: 'normal' | 'smart';
   newPlaylistName: string;
   setNewPlaylistName: (name: string) => void;
   onCloseCreateNameModal: () => void;
@@ -100,6 +100,7 @@ export const PlaylistEditModals: React.FC<PlaylistEditModalsProps> = ({
   onOpenCreateSmartPlaylist,
 
   createNameModalVisible,
+  createNameMode = 'normal',
   newPlaylistName,
   setNewPlaylistName,
   onCloseCreateNameModal,
@@ -193,7 +194,7 @@ export const PlaylistEditModals: React.FC<PlaylistEditModalsProps> = ({
         </TouchableWithoutFeedback>
       </Modal>
 
-      {/* 2. 新規プレイリスト名 入力モーダル */}
+      {/* 2. 新規プレイリスト名 入力モーダル（Android / フォールバック用） */}
       <Modal visible={createNameModalVisible} transparent animationType="none">
         <KeyboardAvoidingView 
           style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 20 }}
@@ -201,7 +202,7 @@ export const PlaylistEditModals: React.FC<PlaylistEditModalsProps> = ({
         >
           <View style={{ width: '100%', maxWidth: 400, backgroundColor: dynamicStyles.card, borderRadius: 24, padding: 22, borderWidth: 1.5, borderColor: dynamicStyles.border }}>
             <Text style={{ color: dynamicStyles.text, fontSize: 18, fontWeight: 'bold', marginBottom: 6, textAlign: 'center' }}>
-              {t('new_playlist_modal_title', language)}
+              {createNameMode === 'smart' ? t('smart_create_title', language) : t('new_playlist_modal_title', language)}
             </Text>
             <Text style={{ color: dynamicStyles.subText, fontSize: 13, marginBottom: 18, textAlign: 'center' }}>
               {t('new_playlist_modal_desc', language)}
@@ -214,7 +215,7 @@ export const PlaylistEditModals: React.FC<PlaylistEditModalsProps> = ({
               }}
               value={newPlaylistName}
               onChangeText={setNewPlaylistName}
-              placeholder={t('playlist_name_placeholder', language)}
+              placeholder={createNameMode === 'smart' ? t('smart_name_placeholder', language) : t('playlist_name_placeholder', language)}
               placeholderTextColor={dynamicStyles.subText}
               autoFocus
             />
@@ -230,7 +231,9 @@ export const PlaylistEditModals: React.FC<PlaylistEditModalsProps> = ({
                 style={{ flex: 1.2, height: 48, borderRadius: 24, backgroundColor: themeColor, justifyContent: 'center', alignItems: 'center' }}
                 onPress={onProceedToSongSelection}
               >
-                <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 15 }}>{t('next_select_songs', language)}</Text>
+                <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 15 }}>
+                  {createNameMode === 'smart' ? t('next_step_btn', language) : t('next_select_songs', language)}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>

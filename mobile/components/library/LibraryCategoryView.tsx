@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { 
-  View, FlatList, Image, TouchableOpacity,
+  View, FlatList, Image, TouchableOpacity, Alert,
   Animated, Easing, Platform, useWindowDimensions, Keyboard
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -52,6 +52,8 @@ export const LibraryCategoryView = ({
   showPlaylistTypeIcon, setCurrentSelectionType, setCurrentPlaylist,
   setCurrentAlbum, setCurrentArtist, pushView, renderHeader, isDark, language = 'ja',
   playlistMenuActions, activeMorphRowKey, onOpenPlaylistRowActionSheet,
+  pinnedPlaylists = [], pinnedAlbums = [], pinnedArtists = [],
+  onTogglePinPlaylist, onTogglePinAlbum, onTogglePinArtist,
 }: any) => {
   const { width, height } = useWindowDimensions();
   const isLandscape = width > height;
@@ -80,8 +82,27 @@ export const LibraryCategoryView = ({
     setCategorySearchQuery('');
   }, [category]);
 
+  const pinnedPlaylistSet = useMemo(() => new Set<string>(pinnedPlaylists), [pinnedPlaylists]);
+  const pinnedAlbumSet = useMemo(() => new Set<string>(pinnedAlbums), [pinnedAlbums]);
+  const pinnedArtistSet = useMemo(() => new Set<string>(pinnedArtists), [pinnedArtists]);
+
+  const compareNames = useCallback(
+    (a: string, b: string) =>
+      (a || '').localeCompare(b || '', language === 'ja' ? 'ja' : language, {
+        sensitivity: 'base',
+        numeric: true,
+      }),
+    [language]
+  );
+
   const baseData = useMemo(() => {
     if (isPlaylistsTab) {
+      const sortedPlaylists = [...localPlaylists].sort((a: any, b: any) => {
+        const aPinned = pinnedPlaylistSet.has(a.id);
+        const bPinned = pinnedPlaylistSet.has(b.id);
+        if (aPinned !== bPinned) return aPinned ? -1 : 1;
+        return compareNames(a.playlistName, b.playlistName);
+      });
       return [
         {
           playlistName: t('all_songs_item', language),
@@ -90,11 +111,41 @@ export const LibraryCategoryView = ({
           type: 'normal',
           localCoverImageUri: allSongsCoverUri,
         },
-        ...localPlaylists,
+        ...sortedPlaylists,
       ];
     }
-    return category === 'ALBUMS' ? albumsList : artistsList;
-  }, [isPlaylistsTab, category, localPlaylists, albumsList, artistsList, allSongsCoverUri, language]);
+
+    if (category === 'ALBUMS') {
+      return [...(albumsList || [])].sort((a: any, b: any) => {
+        const aKey = `${a.album}:::${a.artist}`;
+        const bKey = `${b.album}:::${b.artist}`;
+        const aPinned = pinnedAlbumSet.has(aKey);
+        const bPinned = pinnedAlbumSet.has(bKey);
+        if (aPinned !== bPinned) return aPinned ? -1 : 1;
+        const albumCmp = compareNames(a.album, b.album);
+        return albumCmp !== 0 ? albumCmp : compareNames(a.artist, b.artist);
+      });
+    }
+
+    return [...(artistsList || [])].sort((a: any, b: any) => {
+      const aPinned = pinnedArtistSet.has(a.artistName);
+      const bPinned = pinnedArtistSet.has(b.artistName);
+      if (aPinned !== bPinned) return aPinned ? -1 : 1;
+      return compareNames(a.artistName, b.artistName);
+    });
+  }, [
+    isPlaylistsTab,
+    category,
+    localPlaylists,
+    albumsList,
+    artistsList,
+    allSongsCoverUri,
+    language,
+    pinnedPlaylistSet,
+    pinnedAlbumSet,
+    pinnedArtistSet,
+    compareNames,
+  ]);
 
   const data = useMemo(() => {
     const q = categorySearchQuery.trim().toLowerCase();
@@ -117,42 +168,54 @@ export const LibraryCategoryView = ({
     [language]
   );
 
-  const smartPlaylistMenuItems: NativeMenuItem[] = useMemo(
-    () => [
+  const buildPlaylistMenuItems = useCallback(
+    (isSmart: boolean, isPinned: boolean): NativeMenuItem[] => [
+      {
+        key: 'pin',
+        title: isPinned ? t('unpin_item', language) : t('pin_item', language),
+        icon: isPinned ? 'pin.slash' : 'pin',
+      },
       { key: 'rename', title: t('rename_playlist', language), icon: 'pencil' },
       { key: 'cover', title: t('change_cover_image', language), icon: 'photo' },
-      { key: 'rules', title: t('edit_rules', language), icon: 'slider.horizontal.3' },
-      { key: 'convert', title: t('convert_to_normal_playlist', language), icon: 'arrow.left.arrow.right' },
+      ...(isSmart
+        ? [
+            { key: 'rules', title: t('edit_rules', language), icon: 'slider.horizontal.3' },
+            { key: 'convert', title: t('convert_to_normal_playlist', language), icon: 'arrow.left.arrow.right' },
+          ]
+        : [{ key: 'songs', title: t('edit_playlist_songs', language), icon: 'music.note.list' }]),
       { key: 'dup', title: t('duplicate_playlist', language), icon: 'doc.on.doc' },
       { key: 'del', title: t('delete_playlist', language), icon: 'trash', destructive: 'true', dividerBefore: 'true' },
     ],
     [language]
   );
 
-  const normalPlaylistMenuItems: NativeMenuItem[] = useMemo(
-    () => [
-      { key: 'rename', title: t('rename_playlist', language), icon: 'pencil' },
-      { key: 'cover', title: t('change_cover_image', language), icon: 'photo' },
-      { key: 'songs', title: t('edit_playlist_songs', language), icon: 'music.note.list' },
-      { key: 'dup', title: t('duplicate_playlist', language), icon: 'doc.on.doc' },
-      { key: 'del', title: t('delete_playlist', language), icon: 'trash', destructive: 'true', dividerBefore: 'true' },
-    ],
+  const smartPinnedItems = useMemo(() => buildPlaylistMenuItems(true, true), [buildPlaylistMenuItems]);
+  const smartUnpinnedItems = useMemo(() => buildPlaylistMenuItems(true, false), [buildPlaylistMenuItems]);
+  const normalPinnedItems = useMemo(() => buildPlaylistMenuItems(false, true), [buildPlaylistMenuItems]);
+  const normalUnpinnedItems = useMemo(() => buildPlaylistMenuItems(false, false), [buildPlaylistMenuItems]);
+
+  // アルバム / アーティスト長押し用のピン止めメニュー
+  const pinMenuItem: NativeMenuItem[] = useMemo(
+    () => [{ key: 'toggle_pin', title: t('pin_item', language), icon: 'pin' }],
+    [language]
+  );
+  const unpinMenuItem: NativeMenuItem[] = useMemo(
+    () => [{ key: 'toggle_pin', title: t('unpin_item', language), icon: 'pin.slash' }],
     [language]
   );
 
   const handleNativePlaylistAction = useCallback(
     (item: any, actionKey: string) => {
-      setTimeout(() => {
-        if (actionKey === 'rename') playlistMenuActions?.onRename?.(item);
-        else if (actionKey === 'cover') playlistMenuActions?.onChangeCover?.(item);
-        else if (actionKey === 'rules') playlistMenuActions?.onEditRules?.(item);
-        else if (actionKey === 'convert') playlistMenuActions?.onConvertToNormal?.(item);
-        else if (actionKey === 'songs') playlistMenuActions?.onEditSongs?.(item);
-        else if (actionKey === 'dup') playlistMenuActions?.onDuplicate?.(item);
-        else if (actionKey === 'del') playlistMenuActions?.onDelete?.(item);
-      }, 100);
+      if (actionKey === 'pin') onTogglePinPlaylist?.(item.id);
+      else if (actionKey === 'rename') playlistMenuActions?.onRename?.(item);
+      else if (actionKey === 'cover') playlistMenuActions?.onChangeCover?.(item);
+      else if (actionKey === 'rules') playlistMenuActions?.onEditRules?.(item);
+      else if (actionKey === 'convert') playlistMenuActions?.onConvertToNormal?.(item);
+      else if (actionKey === 'songs') playlistMenuActions?.onEditSongs?.(item);
+      else if (actionKey === 'dup') playlistMenuActions?.onDuplicate?.(item);
+      else if (actionKey === 'del') playlistMenuActions?.onDelete?.(item);
     },
-    [playlistMenuActions]
+    [playlistMenuActions, onTogglePinPlaylist]
   );
 
   const openPlaylistItem = useCallback(
@@ -164,6 +227,34 @@ export const LibraryCategoryView = ({
     },
     [setCurrentSelectionType, setCurrentPlaylist, pushView]
   );
+
+  const openAlbumItem = useCallback(
+    (item: any) => {
+      Keyboard.dismiss();
+      setCurrentSelectionType('ALBUM');
+      setCurrentAlbum(item);
+      pushView('SONG_LIST');
+    },
+    [setCurrentSelectionType, setCurrentAlbum, pushView]
+  );
+
+  const openArtistItem = useCallback(
+    (item: any) => {
+      Keyboard.dismiss();
+      setCurrentSelectionType('ARTIST');
+      setCurrentArtist(item.artistName);
+      pushView('SONG_LIST');
+    },
+    [setCurrentSelectionType, setCurrentArtist, pushView]
+  );
+
+  const handleAndroidPinPrompt = (title: string, isPinned: boolean, onToggle: () => void) => {
+    try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch (_) {}
+    Alert.alert(title, undefined, [
+      { text: t('cancel', language), style: 'cancel' },
+      { text: isPinned ? t('unpin_item', language) : t('pin_item', language), onPress: onToggle },
+    ]);
+  };
 
   const startPlaylistPressPreview = (rowKey: string) => {
     isLongPressedRef.current = false;
@@ -320,13 +411,15 @@ export const LibraryCategoryView = ({
     );
   };
 
-  const renderRowMenuButton = (item: any, rowKey: string) => (
+  const renderRowMenuButton = (item: any, rowKey: string, isPinned: boolean) => (
     <PlaylistSwiftUIMenu
       playlist={item}
       isDark={isDark}
       themeColor={themeColor}
       language={language}
       controlSizeMode="extraLarge"
+      isPinned={isPinned}
+      onTogglePin={!item.isAll ? () => onTogglePinPlaylist?.(item.id) : undefined}
       onRename={playlistMenuActions.onRename}
       onChangeCover={playlistMenuActions.onChangeCover}
       onEditRules={playlistMenuActions.onEditRules}
@@ -344,6 +437,19 @@ export const LibraryCategoryView = ({
     return t('cat_artists', language);
   };
 
+  const keyExtractor = useCallback(
+    (item: any, index: number) => {
+      if (category === 'PLAYLISTS') {
+        return item?.isAll ? 'pl_all_songs' : `pl_${String(item?.id || item?.playlistName || index)}`;
+      }
+      if (category === 'ALBUMS') {
+        return `alb_${String(item?.album || '')}:::${String(item?.artist || '')}`;
+      }
+      return `art_${String(item?.artistName || index)}`;
+    },
+    [category]
+  );
+
   return (
     <View style={{ flex: 1, backgroundColor: libraryBgColor }}>
       <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: libraryBgColor, zIndex: -1 }} />
@@ -352,22 +458,60 @@ export const LibraryCategoryView = ({
         key={category}
         data={data}
         numColumns={category === 'ALBUMS' ? 2 : 1}
-        keyExtractor={(item, index) => String(item?.id ?? `${item?.album || item?.artistName || 'item'}_${index}`)}
+        keyExtractor={keyExtractor}
         style={{ flex: 1, backgroundColor: 'transparent' }}
         scrollIndicatorInsets={{ top: headerHeight }}
         contentContainerStyle={[safePadding, { paddingTop: headerHeight }]}
         keyboardShouldPersistTaps="handled"
         renderItem={({ item, index }) => {
           if (category === 'ALBUMS') {
-            return (
-              <TouchableOpacity style={styles.albumGridItem} onPress={() => { Keyboard.dismiss(); setCurrentSelectionType('ALBUM'); setCurrentAlbum(item); pushView('SONG_LIST'); }}>
+            const albumKey = `${item.album}:::${item.artist}`;
+            const isPinned = pinnedAlbumSet.has(albumKey);
+
+            const albumCard = (
+              <TouchableOpacity
+                style={Platform.OS === 'ios' ? { padding: 6 } : styles.albumGridItem}
+                onPress={() => openAlbumItem(item)}
+                onLongPress={
+                  Platform.OS !== 'ios'
+                    ? () => handleAndroidPinPrompt(item.album, isPinned, () => onTogglePinAlbum?.(albumKey))
+                    : undefined
+                }
+                delayLongPress={300}
+                activeOpacity={0.7}
+              >
                 <Image source={item.coverArt ? { uri: item.coverArt } : DEFAULT_ICON} style={styles.albumGridImage} />
                 <View style={{ width: '100%', minWidth: 0, overflow: 'hidden' }}>
-                  <MarqueeText text={item.album} style={[styles.albumGridTitle, { color: dynamicStyles.text }]} />
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    {isPinned && (
+                      <Ionicons name="pin" size={13} color={themeColor} style={{ marginRight: 4, flexShrink: 0 }} />
+                    )}
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <MarqueeText text={item.album} style={[styles.albumGridTitle, { color: dynamicStyles.text }]} />
+                    </View>
+                  </View>
                   <MarqueeText text={item.artist} style={[styles.albumGridArtist, { color: dynamicStyles.subText, marginTop: 2 }]} />
                 </View>
               </TouchableOpacity>
             );
+
+            if (Platform.OS === 'ios') {
+              return (
+                <View collapsable={false} style={[styles.albumGridItem, { margin: 0, padding: 0 }]}>
+                  <NativeContextMenu
+                    style={{ width: '100%' }}
+                    items={isPinned ? unpinMenuItem : pinMenuItem}
+                    previewBackgroundColor={dynamicStyles.card}
+                    onMenuItemSelected={() => onTogglePinAlbum?.(albumKey)}
+                    onPreviewPress={() => openAlbumItem(item)}
+                  >
+                    {albumCard}
+                  </NativeContextMenu>
+                </View>
+              );
+            }
+
+            return albumCard;
           }
 
           const title = isPlaylistsTab ? item.playlistName : item.artistName;
@@ -376,41 +520,74 @@ export const LibraryCategoryView = ({
           const isLast = index === data.length - 1;
           const rowKey = String(item.id ?? index);
 
+          if (!isPlaylistsTab) {
+            const isPinned = pinnedArtistSet.has(item.artistName);
+            const artistRowContent = (
+              <TouchableOpacity
+                style={[
+                  styles.checkRow,
+                  Platform.OS === 'ios'
+                    ? { borderBottomWidth: 0, paddingVertical: 10, paddingHorizontal: 10 }
+                    : { borderBottomWidth: 0, paddingVertical: 14 },
+                ]}
+                onPress={() => openArtistItem(item)}
+                onLongPress={
+                  Platform.OS !== 'ios'
+                    ? () => handleAndroidPinPrompt(item.artistName, isPinned, () => onTogglePinArtist?.(item.artistName))
+                    : undefined
+                }
+                delayLongPress={300}
+                activeOpacity={0.6}
+              >
+                <Image source={artSource} style={[styles.playlistIconArt, { borderRadius: 35 }]} />
+                <View style={{ flex: 1, marginLeft: 15, marginRight: 10, minWidth: 0, overflow: 'hidden' }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    {isPinned && (
+                      <Ionicons name="pin" size={14} color={themeColor} style={{ marginRight: 6, flexShrink: 0 }} />
+                    )}
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <MarqueeText text={title} style={[styles.rowTitle, { color: dynamicStyles.text, marginLeft: 0 }]} />
+                    </View>
+                  </View>
+                </View>
+                <Ionicons name="chevron-forward" size={20} color={dynamicStyles.subText} />
+              </TouchableOpacity>
+            );
+
+            if (Platform.OS === 'ios') {
+              return (
+                <View collapsable={false} style={{ backgroundColor: 'transparent', paddingHorizontal: 6, paddingVertical: 4 }}>
+                  <NativeContextMenu
+                    style={{ width: '100%' }}
+                    items={isPinned ? unpinMenuItem : pinMenuItem}
+                    previewBackgroundColor={dynamicStyles.card}
+                    onMenuItemSelected={() => onTogglePinArtist?.(item.artistName)}
+                    onPreviewPress={() => openArtistItem(item)}
+                  >
+                    {artistRowContent}
+                  </NativeContextMenu>
+                </View>
+              );
+            }
+
+            return <Animated.View style={{ backgroundColor: 'transparent' }}>{artistRowContent}</Animated.View>;
+          }
+
+          const isPinned = !item.isAll && pinnedPlaylistSet.has(item.id);
           const isRowPressing = pressingPlaylistKey === rowKey;
           const isRowHidden = activeMorphRowKey === rowKey;
-
-          if (!isPlaylistsTab) {
-            return (
-              <Animated.View style={{ backgroundColor: 'transparent' }}>
-                <TouchableOpacity
-                  style={[styles.checkRow, { borderBottomWidth: 0, paddingVertical: 14 }]}
-                  onPress={() => {
-                    Keyboard.dismiss();
-                    setCurrentSelectionType('ARTIST');
-                    setCurrentArtist(item.artistName);
-                    pushView('SONG_LIST');
-                  }}
-                >
-                  <Image source={artSource} style={[styles.playlistIconArt, { borderRadius: 35 }]} />
-                  <View style={{ flex: 1, marginLeft: 15, marginRight: 10, minWidth: 0, overflow: 'hidden' }}>
-                    <MarqueeText text={title} style={[styles.rowTitle, { color: dynamicStyles.text, marginLeft: 0 }]} />
-                  </View>
-                  <Ionicons name="chevron-forward" size={20} color={dynamicStyles.subText} />
-                </TouchableOpacity>
-              </Animated.View>
-            );
-          }
 
           const rowMenuItems = item.isAll
             ? allSongsMenuItems
             : isSmart
-              ? smartPlaylistMenuItems
-              : normalPlaylistMenuItems;
+              ? (isPinned ? smartPinnedItems : smartUnpinnedItems)
+              : (isPinned ? normalPinnedItems : normalUnpinnedItems);
 
           if (Platform.OS === 'ios') {
             return (
-              <View style={{ backgroundColor: 'transparent' }}>
+              <View collapsable={false} style={{ backgroundColor: 'transparent' }}>
                 <View
+                  collapsable={false}
                   style={[
                     styles.checkRow,
                     {
@@ -446,8 +623,11 @@ export const LibraryCategoryView = ({
                       <Image source={artSource} style={styles.playlistIconArt} />
                       <View style={{ flex: 1, marginLeft: 15, marginRight: 10, minWidth: 0, overflow: 'hidden' }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                          {isPinned && (
+                            <Ionicons name="pin" size={14} color={themeColor} style={{ marginRight: 5, flexShrink: 0 }} />
+                          )}
                           {showPlaylistTypeIcon && (
-                            <Ionicons name={isSmart ? "flash" : "musical-notes"} size={16} color={themeColor} style={{ marginRight: 6 }} />
+                            <Ionicons name={isSmart ? "flash" : "musical-notes"} size={16} color={themeColor} style={{ marginRight: 6, flexShrink: 0 }} />
                           )}
                           <View style={{ flex: 1, minWidth: 0 }}>
                             <MarqueeText text={title} style={[styles.rowTitle, { color: dynamicStyles.text, marginLeft: 0 }]} />
@@ -457,7 +637,7 @@ export const LibraryCategoryView = ({
                     </TouchableOpacity>
                   </NativeContextMenu>
 
-                  {renderRowMenuButton(item, rowKey)}
+                  {renderRowMenuButton(item, rowKey, isPinned)}
                 </View>
 
                 {!isLast && (
@@ -493,8 +673,11 @@ export const LibraryCategoryView = ({
                   <Image source={artSource} style={styles.playlistIconArt} />
                   <View style={{ flex: 1, marginLeft: 15, marginRight: 10, minWidth: 0, overflow: 'hidden' }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      {isPinned && (
+                        <Ionicons name="pin" size={14} color={themeColor} style={{ marginRight: 5, flexShrink: 0 }} />
+                      )}
                       {showPlaylistTypeIcon && (
-                        <Ionicons name={isSmart ? "flash" : "musical-notes"} size={16} color={themeColor} style={{ marginRight: 6 }} />
+                        <Ionicons name={isSmart ? "flash" : "musical-notes"} size={16} color={themeColor} style={{ marginRight: 6, flexShrink: 0 }} />
                       )}
                       <View style={{ flex: 1, minWidth: 0 }}>
                         <MarqueeText text={title} style={[styles.rowTitle, { color: dynamicStyles.text, marginLeft: 0 }]} />
@@ -503,7 +686,7 @@ export const LibraryCategoryView = ({
                   </View>
                 </TouchableOpacity>
                 
-                {renderRowMenuButton(item, rowKey)}
+                {renderRowMenuButton(item, rowKey, isPinned)}
               </View>
 
               {!isLast && (

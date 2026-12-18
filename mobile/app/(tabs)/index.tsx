@@ -100,10 +100,12 @@ const AppContent = () => {
   } = useAudioPlayer(soundCheckEnabled);
 
   const [isMiniPlayerMenuVisible, setIsMiniPlayerMenuVisible] = useState(false);
+  const [miniPlayerMenuMode, setMiniPlayerMenuMode] = useState<'MENU' | 'ADD_TO_PLAYLIST'>('MENU');
   const [miniPlayerMenuOrigin, setMiniPlayerMenuOrigin] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
   const [libraryNavigateTarget, setLibraryNavigateTarget] = useState<any>(null);
 
   const openMiniPlayerMenu = (origin?: { x: number; y: number; width: number; height: number }) => {
+    setMiniPlayerMenuMode('MENU');
     if (origin) {
       setMiniPlayerMenuOrigin(origin);
       setIsMiniPlayerMenuVisible(true);
@@ -120,6 +122,13 @@ const AppContent = () => {
       setIsMiniPlayerMenuVisible(true);
     });
   };
+
+  const openMiniPlayerAddToPlaylist = () => {
+    setMiniPlayerMenuOrigin(null);
+    setMiniPlayerMenuMode('ADD_TO_PLAYLIST');
+    setIsMiniPlayerMenuVisible(true);
+  };
+
 
   const closeMiniPlayerMenu = () => {
     setIsMiniPlayerMenuVisible(false);
@@ -589,7 +598,7 @@ const AppContent = () => {
               }
             ]}>
               <View ref={miniPlayerRef} collapsable={false} style={{ width: '100%' }}>
-                <MiniPlayer
+                                <MiniPlayer
                   currentSong={currentSong}
                   isPlaying={isPlaying}
                   dynamicStyles={actualDynamicStyles}
@@ -598,7 +607,13 @@ const AppContent = () => {
                   menuTargetY={menuTargetY}
                   togglePlayPause={togglePlayPause}
                   handleNext={handleNext}
-                  isHidden={isMiniPlayerMenuVisible}
+                  isHidden={isMiniPlayerMenuVisible && miniPlayerMenuMode === 'MENU'}
+                  language={language}
+                  onAddToPlaylistPress={openMiniPlayerAddToPlaylist}
+                  onNavigateToPlaylist={handleMiniPlayerNavigatePlaylist}
+                  onNavigateToAlbum={handleMiniPlayerNavigateAlbum}
+                  onNavigateToArtist={handleMiniPlayerNavigateArtist}
+                  onDeleteFromLibrary={handleMiniPlayerDeleteFromLibrary}
                 />
               </View>
             </Animated.View>
@@ -896,6 +911,7 @@ const AppContent = () => {
 
       <MiniPlayerMenuModal
         visible={isMiniPlayerMenuVisible}
+        initialMode={miniPlayerMenuMode}
         onClose={closeMiniPlayerMenu}
         origin={miniPlayerMenuOrigin}
         currentSong={currentSong}

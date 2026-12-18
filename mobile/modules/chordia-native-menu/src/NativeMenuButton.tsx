@@ -1,7 +1,25 @@
-import React from 'react';
-import { View } from 'react-native';
-import type { NativeContextMenuProps } from './NativeContextMenu.ios';
+import { requireNativeView } from 'expo';
+import type { ColorValue, NativeSyntheticEvent, ViewProps } from 'react-native';
 
-export default function NativeContextMenu({ children, style }: NativeContextMenuProps) {
-  return <View style={style}>{children}</View>;
-}
+export type NativeMenuItem = {
+  key: string;
+  title: string;
+  icon?: string;
+  destructive?: 'true' | 'false';
+  dividerBefore?: 'true' | 'false';
+  isSubmenu?: 'true' | 'false';
+  parentKey?: string;
+};
+
+type NativeMenuItemSelectedEvent = NativeSyntheticEvent<{ key: string }>;
+
+export type NativeMenuButtonProps = ViewProps & {
+  items: NativeMenuItem[];
+  iconName?: string;
+  iconSize?: number;
+  tintColor?: ColorValue;
+  buttonBackgroundColor?: ColorValue;
+  onMenuItemSelected?: (event: NativeMenuItemSelectedEvent) => void;
+};
+
+export default requireNativeView<NativeMenuButtonProps>('ChordiaNativeMenu', 'NativeMenuButton');

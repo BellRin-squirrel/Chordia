@@ -201,6 +201,7 @@ const SongListRow = React.memo<SongListRowProps>(({
   if (Platform.OS === 'ios') {
     return (
       <View
+        collapsable={false}
         style={[
           styles.songRow,
           {
@@ -315,6 +316,7 @@ export const LibrarySongListView = ({
   renderFloatingBackButton, flatListRefPortrait, flatListRefLandscape,
   AnimatedMenuButton, language = 'ja', collectionContext = null,
   playlistMenuActions, onOpenPlaylistRowActionSheet,
+  isCurrentPlaylistPinned = false, onTogglePinPlaylist,
   songRowActions, activeMorphSongKey, onOpenSongRowActionSheet,
 }: any) => {
 
@@ -671,7 +673,7 @@ export const LibrarySongListView = ({
     ]
   );
 
-  const renderRightCapsulePlaylistMenu = () => {
+    const renderRightCapsulePlaylistMenu = () => {
     if (!showPlaylistHeaderMenu || !playlistMenuActions) return null;
     return (
       <PlaylistSwiftUIMenu
@@ -680,6 +682,8 @@ export const LibrarySongListView = ({
         themeColor={themeColor}
         language={language}
         compactPlain
+        isPinned={isCurrentPlaylistPinned}
+        onTogglePin={!currentPlaylist?.isAll ? () => onTogglePinPlaylist?.(currentPlaylist.id) : undefined}
         onRename={playlistMenuActions.onRename}
         onChangeCover={playlistMenuActions.onChangeCover}
         onEditRules={playlistMenuActions.onEditRules}
@@ -701,6 +705,8 @@ export const LibrarySongListView = ({
         themeColor={themeColor}
         language={language}
         controlSizeMode="extraLarge"
+        isPinned={isCurrentPlaylistPinned}
+        onTogglePin={!currentPlaylist?.isAll ? () => onTogglePinPlaylist?.(currentPlaylist.id) : undefined}
         onRename={playlistMenuActions.onRename}
         onChangeCover={playlistMenuActions.onChangeCover}
         onEditRules={playlistMenuActions.onEditRules}

@@ -7,8 +7,18 @@ private enum ChordiaMenuBuilder {
     onSelect: @escaping (String) -> Void
   ) -> UIMenu {
     var sections: [[UIMenuElement]] = [[]]
+    var childrenByParent: [String: [[String: String]]] = [:]
 
     for item in items {
+      if let parentKey = item["parentKey"], !parentKey.isEmpty {
+        childrenByParent[parentKey, default: []].append(item)
+      }
+    }
+
+    for item in items {
+      if let parentKey = item["parentKey"], !parentKey.isEmpty {
+        continue
+      }
       let key = item["key"] ?? ""
       let title = item["title"] ?? ""
       if key.isEmpty || title.isEmpty { continue }
@@ -18,14 +28,30 @@ private enum ChordiaMenuBuilder {
       }
 
       let icon = item["icon"].flatMap { UIImage(systemName: $0) }
-      let isDestructive = item["destructive"] == "true"
-      let attributes: UIMenuElement.Attributes = isDestructive ? [.destructive] : []
 
-      let action = UIAction(title: title, image: icon, attributes: attributes) { _ in
-        onSelect(key)
+      if item["isSubmenu"] == "true" {
+        let subItems = childrenByParent[key] ?? []
+        let subActions: [UIAction] = subItems.compactMap { sub in
+          let subKey = sub["key"] ?? ""
+          let subTitle = sub["title"] ?? ""
+          if subKey.isEmpty || subTitle.isEmpty { return nil }
+          let subIcon = sub["icon"].flatMap { UIImage(systemName: $0) }
+          let isSubDestructive = sub["destructive"] == "true"
+          let subAttrs: UIMenuElement.Attributes = isSubDestructive ? [.destructive] : []
+          return UIAction(title: subTitle, image: subIcon, attributes: subAttrs) { _ in
+            onSelect(subKey)
+          }
+        }
+        let subMenu = UIMenu(title: title, image: icon, children: subActions)
+        sections[sections.count - 1].append(subMenu)
+      } else {
+        let isDestructive = item["destructive"] == "true"
+        let attributes: UIMenuElement.Attributes = isDestructive ? [.destructive] : []
+        let action = UIAction(title: title, image: icon, attributes: attributes) { _ in
+          onSelect(key)
+        }
+        sections[sections.count - 1].append(action)
       }
-
-      sections[sections.count - 1].append(action)
     }
 
     let menuChildren: [UIMenuElement] = sections
@@ -136,6 +162,8 @@ public final class ChordiaNativeContextMenuView: ExpoView, UIContextMenuInteract
 
   private var currentItems: [[String: String]] = []
   private var previewBgColor: UIColor?
+  private var previewCornerRadius: Double = 16.0
+  private var pendingActionKey: String?
 
   public required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
@@ -151,12 +179,16 @@ public final class ChordiaNativeContextMenuView: ExpoView, UIContextMenuInteract
     previewBgColor = color
   }
 
+  func setPreviewCornerRadius(_ radius: Double?) {
+    previewCornerRadius = (radius != nil && radius! >= 0) ? radius! : 16.0
+  }
+
   private func makePreviewParameters() -> UIPreviewParameters {
     let params = UIPreviewParameters()
     if let bg = previewBgColor {
       params.backgroundColor = bg
     }
-    params.visiblePath = UIBezierPath(roundedRect: bounds, cornerRadius: 16)
+    params.visiblePath = UIBezierPath(roundedRect: bounds, cornerRadius: CGFloat(previewCornerRadius))
     return params
   }
 
@@ -167,11 +199,12 @@ public final class ChordiaNativeContextMenuView: ExpoView, UIContextMenuInteract
     guard !currentItems.isEmpty, window != nil else {
       return nil
     }
+    pendingActionKey = nil
     window?.endEditing(true)
     return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
       guard let self = self else { return UIMenu() }
       return ChordiaMenuBuilder.buildMenu(from: self.currentItems) { [weak self] key in
-        self?.onMenuItemSelected(["key": key])
+        self?.pendingActionKey = key
       }
     }
   }
@@ -221,11 +254,104 @@ public final class ChordiaNativeContextMenuView: ExpoView, UIContextMenuInteract
       self?.onPreviewPress([:])
     }
   }
+
+  public func contextMenuInteraction(
+    _ interaction: UIContextMenuInteraction,
+    willEndFor configuration: UIContextMenuConfiguration,
+    animator: UIContextMenuInteractionAnimating?
+  ) {
+    let keyToEmit = pendingActionKey
+    pendingActionKey = nil
+    guard let key = keyToEmit else { return }
+
+    if let animator = animator {
+      animator.addCompletion { [weak self] in
+        self?.onMenuItemSelected(["key": key])
+      }
+    } else {
+      onMenuItemSelected(["key": key])
+    }
+  }
 }
 
 public final class ChordiaNativeMenuModule: Module {
+  private func findTopViewController() -> UIViewController? {
+    let scenes = UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .filter { $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive }
+    let keyWindow = scenes
+      .flatMap { $0.windows }
+      .first { $0.isKeyWindow } ?? scenes.flatMap { $0.windows }.first
+    var top = keyWindow?.rootViewController
+    while let presented = top?.presentedViewController {
+      top = presented
+    }
+    return top
+  }
+
   public func definition() -> ModuleDefinition {
     Name("ChordiaNativeMenu")
+
+    AsyncFunction("showTextPrompt") { (
+      title: String,
+      message: String?,
+      placeholder: String?,
+      defaultValue: String?,
+      confirmTitle: String,
+      cancelTitle: String,
+      promise: Promise
+    ) in
+      DispatchQueue.main.async {
+        guard let rootVC = self.findTopViewController() else {
+          promise.resolve(nil)
+          return
+        }
+
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        var observer: NSObjectProtocol?
+
+        let cleanup = {
+          if let obs = observer {
+            NotificationCenter.default.removeObserver(obs)
+            observer = nil
+          }
+        }
+
+        let cancelAction = UIAlertAction(title: cancelTitle, style: .cancel) { _ in
+          cleanup()
+          promise.resolve(nil)
+        }
+
+        let confirmAction = UIAlertAction(title: confirmTitle, style: .default) { _ in
+          cleanup()
+          let text = alert.textFields?.first?.text ?? ""
+          promise.resolve(text)
+        }
+
+        let initialTrimmed = (defaultValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        confirmAction.isEnabled = !initialTrimmed.isEmpty
+
+        alert.addTextField { textField in
+          textField.placeholder = placeholder
+          textField.text = defaultValue
+          textField.clearButtonMode = .whileEditing
+          textField.returnKeyType = .done
+          observer = NotificationCenter.default.addObserver(
+            forName: UITextField.textDidChangeNotification,
+            object: textField,
+            queue: .main
+          ) { [weak confirmAction, weak textField] _ in
+            let currentText = textField?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            confirmAction?.isEnabled = !currentText.isEmpty
+          }
+        }
+
+        alert.addAction(cancelAction)
+        alert.addAction(confirmAction)
+        alert.preferredAction = confirmAction
+        rootVC.present(alert, animated: true)
+      }
+    }
 
     View(ChordiaNativeMenuView.self) {
       ViewName("NativeMenuButton")
@@ -264,6 +390,10 @@ public final class ChordiaNativeMenuModule: Module {
 
       Prop("previewBackgroundColor") { (view, color: UIColor?) in
         view.setPreviewBackgroundColor(color)
+      }
+
+      Prop("previewCornerRadius") { (view, radius: Double?) in
+        view.setPreviewCornerRadius(radius)
       }
     }
   }

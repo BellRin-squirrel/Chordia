@@ -23,6 +23,7 @@ const DEFAULT_ICON = require('../assets/images/icon.png');
 
 interface MiniPlayerMenuModalProps {
   visible: boolean;
+  initialMode?: 'MENU' | 'ADD_TO_PLAYLIST';
   onClose: () => void;
   origin?: { x: number; y: number; width: number; height: number } | null;
   currentSong: any;
@@ -46,6 +47,7 @@ interface MiniPlayerMenuModalProps {
 
 export const MiniPlayerMenuModal: React.FC<MiniPlayerMenuModalProps> = ({
   visible,
+  initialMode = 'MENU',
   onClose,
   origin,
   currentSong,
@@ -66,7 +68,7 @@ export const MiniPlayerMenuModal: React.FC<MiniPlayerMenuModalProps> = ({
   onDeleteFromLibrary,
   onAddSongToPlaylists,
 }) => {
-  const [mode, setMode] = useState<'MENU' | 'ADD_TO_PLAYLIST'>('MENU');
+  const [mode, setMode] = useState<'MENU' | 'ADD_TO_PLAYLIST'>(initialMode);
   const landscapeMenuColumns = width >= 900 ? 3 : 2;
   const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
 
@@ -98,6 +100,10 @@ export const MiniPlayerMenuModal: React.FC<MiniPlayerMenuModalProps> = ({
 
   useEffect(() => {
     if (visible) {
+      setMode(initialMode);
+      setIsNavExpanded(true);
+      setSelectedPlaylistsForAdd(new Set());
+      setConfirmingSmartConvert(false);
       isClosingRef.current = false;
       morphProgress.setValue(0);
       Animated.timing(morphProgress, {
@@ -107,7 +113,7 @@ export const MiniPlayerMenuModal: React.FC<MiniPlayerMenuModalProps> = ({
         useNativeDriver: true,
       }).start();
     }
-  }, [visible]);
+  }, [visible, initialMode]);
 
   const closeWithAnim = (callback?: () => void) => {
     if (isClosingRef.current) return;
@@ -285,7 +291,6 @@ export const MiniPlayerMenuModal: React.FC<MiniPlayerMenuModalProps> = ({
             >
               {mode === 'MENU' ? (
                 <>
-                  {/* プレビューカード */}
                   <Animated.View style={{ transform: headerTransform }}>
                     <TouchableOpacity
                       activeOpacity={0.88}
@@ -342,7 +347,6 @@ export const MiniPlayerMenuModal: React.FC<MiniPlayerMenuModalProps> = ({
                     </TouchableOpacity>
                   </Animated.View>
 
-                  {/* ネイティブ Liquid Glass メニュー項目一覧 */}
                   <Animated.View style={{ opacity: menuOpacity, flexShrink: 1 }}>
                     <LiquidGlassMenuCard
                       items={menuItems}
@@ -404,7 +408,11 @@ export const MiniPlayerMenuModal: React.FC<MiniPlayerMenuModalProps> = ({
                             {`「${currentSong.title || 'Track'}」`}
                           </Text>
                         </View>
-                        <TouchableOpacity onPress={() => setMode('MENU')} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} activeOpacity={0.6}>
+                        <TouchableOpacity
+                          onPress={() => (initialMode === 'ADD_TO_PLAYLIST' ? closeWithAnim() : setMode('MENU'))}
+                          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                          activeOpacity={0.6}
+                        >
                           <Ionicons name="close-circle" size={28} color={dynamicStyles.subText} />
                         </TouchableOpacity>
                       </View>
@@ -462,7 +470,7 @@ export const MiniPlayerMenuModal: React.FC<MiniPlayerMenuModalProps> = ({
                                   </Text>
                                 </View>
                                 <Text style={{ color: dynamicStyles.subText, fontSize: 12, marginTop: 2 }}>
-                                  {`${count} ${t('songs_count_suffix', language)}`}
+                                  {`${count} ${t('songs_count', language)}`}
                                 </Text>
                               </View>
                             </TouchableOpacity>
@@ -480,10 +488,10 @@ export const MiniPlayerMenuModal: React.FC<MiniPlayerMenuModalProps> = ({
                             justifyContent: 'center',
                             alignItems: 'center',
                           }}
-                          onPress={() => setMode('MENU')}
+                          onPress={() => (initialMode === 'ADD_TO_PLAYLIST' ? closeWithAnim() : setMode('MENU'))}
                         >
                           <Text style={{ color: dynamicStyles.text, fontWeight: 'bold', fontSize: 14 }}>
-                            {t('back', language)}
+                            {initialMode === 'ADD_TO_PLAYLIST' ? t('cancel', language) : t('back', language)}
                           </Text>
                         </TouchableOpacity>
                         <TouchableOpacity
@@ -500,7 +508,7 @@ export const MiniPlayerMenuModal: React.FC<MiniPlayerMenuModalProps> = ({
                         >
                           <Text style={{ color: selectedPlaylistsForAdd.size > 0 ? '#fff' : dynamicStyles.subText, fontWeight: 'bold', fontSize: 14 }}>
                             {selectedPlaylistsForAdd.size > 0
-                              ? `${t('add_btn', language)} (${selectedPlaylistsForAdd.size})`
+                              ? `${selectedPlaylistsForAdd.size} ${t('add_selected_count', language)}`
                               : t('select_playlist_btn', language)}
                           </Text>
                         </TouchableOpacity>

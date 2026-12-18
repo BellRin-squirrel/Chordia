@@ -542,4 +542,8 @@ export const ja: Record<string, string> = {
 
   isrc_code: 'ISRC (触覚・識別コード)',
   search_placeholder: '検索',
+  
+  pin_item: 'ピン留め',
+  unpin_item: 'ピン留めを解除',
+  next_step_btn: '次へ',
 };

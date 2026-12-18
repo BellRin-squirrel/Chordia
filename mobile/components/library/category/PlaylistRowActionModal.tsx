@@ -12,6 +12,8 @@ import { LiquidGlassMenuCard, LiquidGlassMenuItem } from '../LiquidGlassMenuCard
 
 interface PlaylistRowActionModalProps {
   target: any;
+  isPinned?: boolean;
+  onTogglePin?: (target: any) => void;
   originLayout: { x: number; y: number; width: number; height: number } | null;
   morphProgress: Animated.Value;
   onClose: (callback?: () => void) => void;
@@ -37,6 +39,8 @@ interface PlaylistRowActionModalProps {
 
 export const PlaylistRowActionModal: React.FC<PlaylistRowActionModalProps> = ({
   target,
+  isPinned = false,
+  onTogglePin,
   originLayout,
   morphProgress,
   onClose,
@@ -135,6 +139,17 @@ export const PlaylistRowActionModal: React.FC<PlaylistRowActionModalProps> = ({
         },
       ]
     : [
+        ...(onTogglePin
+          ? [
+              {
+                key: 'pin',
+                label: isPinned ? t('unpin_item', language) : t('pin_item', language),
+                sfSymbol: isPinned ? 'pin.slash' : 'pin',
+                ionicon: isPinned ? 'pin' : 'pin-outline',
+                onPress: () => onClose(() => onTogglePin(target)),
+              },
+            ]
+          : []),
         {
           key: 'rename',
           label: t('rename_playlist', language),
@@ -222,7 +237,6 @@ export const PlaylistRowActionModal: React.FC<PlaylistRowActionModalProps> = ({
               alignSelf: 'center',
               gap: 10,
             }}>
-              {/* プレビューカード */}
               <Animated.View style={{ transform: headerTransform }}>
                 <TouchableOpacity
                   activeOpacity={0.88}
@@ -267,7 +281,6 @@ export const PlaylistRowActionModal: React.FC<PlaylistRowActionModalProps> = ({
                 </TouchableOpacity>
               </Animated.View>
 
-              {/* ネイティブ Liquid Glass メニュー項目一覧 */}
               <Animated.View style={{ opacity: menuOpacity, flexShrink: 1 }}>
                 <LiquidGlassMenuCard
                   items={menuItems}

@@ -543,4 +543,8 @@ export const ko: Record<string, string> = {
 
   isrc_code: 'ISRC (음악 햅틱 / 식별 코드)',
   search_placeholder: '검색',
+
+  pin_item: '고정',
+  unpin_item: '고정 해제',
+  next_step_btn: '다음',
 };

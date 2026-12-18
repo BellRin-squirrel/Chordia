@@ -8,6 +8,7 @@ type NativePreviewPressEvent = NativeSyntheticEvent<Record<string, never>>;
 export type NativeContextMenuProps = ViewProps & {
   items: NativeMenuItem[];
   previewBackgroundColor?: ColorValue;
+  previewCornerRadius?: number;
   onMenuItemSelected?: (event: NativeMenuItemSelectedEvent) => void;
   onPreviewPress?: (event: NativePreviewPressEvent) => void;
 };

@@ -543,4 +543,8 @@ export const de: Record<string, string> = {
 
   isrc_code: 'ISRC (Musik-Haptik / ID)',
   search_placeholder: 'Suchen',
+
+  pin_item: 'Anheften',
+  unpin_item: 'Lösen',
+  next_step_btn: 'Weiter',
 };
