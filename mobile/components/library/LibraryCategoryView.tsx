@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { 
   View, FlatList, Image, TouchableOpacity,
   Animated, Easing, Platform, useWindowDimensions, Keyboard
@@ -29,6 +29,7 @@ import { t } from '../../utils/i18n';
 import { MeasurableView } from './category/categoryTypes';
 import { LiquidSearchHeaderControl } from './LiquidSearchHeaderControl';
 import { PlaylistSwiftUIMenu } from './PlaylistSwiftUIMenu';
+import { NativeContextMenu, NativeMenuItem } from '../../modules/chordia-native-menu';
 
 const DEFAULT_ICON = require('../../assets/images/icon.png');
 
@@ -106,6 +107,63 @@ export const LibraryCategoryView = ({
     }
     return baseData.filter((item: any) => (item?.artistName || '').toLowerCase().includes(q));
   }, [baseData, category, categorySearchQuery]);
+
+  // プレイリスト種別ごとの純正 UIMenu 項目（再利用用にメモ化）
+  const allSongsMenuItems: NativeMenuItem[] = useMemo(
+    () => [
+      { key: 'cover', title: t('change_cover_image', language), icon: 'photo' },
+      { key: 'dup', title: t('duplicate_playlist', language), icon: 'doc.on.doc' },
+    ],
+    [language]
+  );
+
+  const smartPlaylistMenuItems: NativeMenuItem[] = useMemo(
+    () => [
+      { key: 'rename', title: t('rename_playlist', language), icon: 'pencil' },
+      { key: 'cover', title: t('change_cover_image', language), icon: 'photo' },
+      { key: 'rules', title: t('edit_rules', language), icon: 'slider.horizontal.3' },
+      { key: 'convert', title: t('convert_to_normal_playlist', language), icon: 'arrow.left.arrow.right' },
+      { key: 'dup', title: t('duplicate_playlist', language), icon: 'doc.on.doc' },
+      { key: 'del', title: t('delete_playlist', language), icon: 'trash', destructive: 'true', dividerBefore: 'true' },
+    ],
+    [language]
+  );
+
+  const normalPlaylistMenuItems: NativeMenuItem[] = useMemo(
+    () => [
+      { key: 'rename', title: t('rename_playlist', language), icon: 'pencil' },
+      { key: 'cover', title: t('change_cover_image', language), icon: 'photo' },
+      { key: 'songs', title: t('edit_playlist_songs', language), icon: 'music.note.list' },
+      { key: 'dup', title: t('duplicate_playlist', language), icon: 'doc.on.doc' },
+      { key: 'del', title: t('delete_playlist', language), icon: 'trash', destructive: 'true', dividerBefore: 'true' },
+    ],
+    [language]
+  );
+
+  const handleNativePlaylistAction = useCallback(
+    (item: any, actionKey: string) => {
+      setTimeout(() => {
+        if (actionKey === 'rename') playlistMenuActions?.onRename?.(item);
+        else if (actionKey === 'cover') playlistMenuActions?.onChangeCover?.(item);
+        else if (actionKey === 'rules') playlistMenuActions?.onEditRules?.(item);
+        else if (actionKey === 'convert') playlistMenuActions?.onConvertToNormal?.(item);
+        else if (actionKey === 'songs') playlistMenuActions?.onEditSongs?.(item);
+        else if (actionKey === 'dup') playlistMenuActions?.onDuplicate?.(item);
+        else if (actionKey === 'del') playlistMenuActions?.onDelete?.(item);
+      }, 100);
+    },
+    [playlistMenuActions]
+  );
+
+  const openPlaylistItem = useCallback(
+    (item: any) => {
+      Keyboard.dismiss();
+      setCurrentSelectionType('PLAYLIST');
+      setCurrentPlaylist(item);
+      pushView('SONG_LIST');
+    },
+    [setCurrentSelectionType, setCurrentPlaylist, pushView]
+  );
 
   const startPlaylistPressPreview = (rowKey: string) => {
     isLongPressedRef.current = false;
@@ -192,7 +250,6 @@ export const LibraryCategoryView = ({
     />,
   ];
 
-  // 統合カプセル内用のプレーンメニュー（Host なし）
   const renderCapsuleCreateMenu = () => {
     if (Platform.OS === 'ios') {
       return (
@@ -223,7 +280,6 @@ export const LibraryCategoryView = ({
     );
   };
 
-  // 検索展開時に右端に残る単体丸型グラスメニュー
   const renderSplitCreateMenu = () => {
     if (Platform.OS === 'ios') {
       const useLiquidGlass = isLiquidGlassAvailable();
@@ -345,6 +401,72 @@ export const LibraryCategoryView = ({
             );
           }
 
+          const rowMenuItems = item.isAll
+            ? allSongsMenuItems
+            : isSmart
+              ? smartPlaylistMenuItems
+              : normalPlaylistMenuItems;
+
+          if (Platform.OS === 'ios') {
+            return (
+              <View style={{ backgroundColor: 'transparent' }}>
+                <View
+                  style={[
+                    styles.checkRow,
+                    {
+                      borderBottomWidth: 0,
+                      paddingVertical: 8,
+                      paddingLeft: 10,
+                      paddingRight: 16,
+                    },
+                  ]}
+                >
+                  <NativeContextMenu
+                    style={{ flex: 1, minWidth: 0 }}
+                    items={rowMenuItems}
+                    previewBackgroundColor={dynamicStyles.card}
+                    onMenuItemSelected={(e) => {
+                      const key = e?.nativeEvent?.key;
+                      if (key) handleNativePlaylistAction(item, key);
+                    }}
+                    onPreviewPress={() => openPlaylistItem(item)}
+                  >
+                    <TouchableOpacity
+                      style={{
+                        flex: 1,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        minWidth: 0,
+                        paddingVertical: 6,
+                        paddingHorizontal: 6,
+                      }}
+                      onPress={() => openPlaylistItem(item)}
+                      activeOpacity={0.6}
+                    >
+                      <Image source={artSource} style={styles.playlistIconArt} />
+                      <View style={{ flex: 1, marginLeft: 15, marginRight: 10, minWidth: 0, overflow: 'hidden' }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                          {showPlaylistTypeIcon && (
+                            <Ionicons name={isSmart ? "flash" : "musical-notes"} size={16} color={themeColor} style={{ marginRight: 6 }} />
+                          )}
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <MarqueeText text={title} style={[styles.rowTitle, { color: dynamicStyles.text, marginLeft: 0 }]} />
+                          </View>
+                        </View>
+                      </View>
+                    </TouchableOpacity>
+                  </NativeContextMenu>
+
+                  {renderRowMenuButton(item, rowKey)}
+                </View>
+
+                {!isLast && (
+                  <View style={{ height: 1, backgroundColor: dynamicStyles.border, marginLeft: 95, marginRight: 20 }} />
+                )}
+              </View>
+            );
+          }
+
           return (
             <Animated.View style={{
               backgroundColor: 'transparent',
@@ -362,10 +484,7 @@ export const LibraryCategoryView = ({
                   onPressOut={resetPlaylistPressPreview}
                   onPress={() => { 
                     resetPlaylistPressPreview();
-                    Keyboard.dismiss();
-                    setCurrentSelectionType('PLAYLIST');
-                    setCurrentPlaylist(item);
-                    pushView('SONG_LIST'); 
+                    openPlaylistItem(item);
                   }}
                   onLongPress={() => handlePlaylistLongPress(item, rowKey)}
                   delayLongPress={300}

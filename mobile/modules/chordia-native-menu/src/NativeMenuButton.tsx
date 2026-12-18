@@ -1,5 +1,7 @@
-import type { NativeMenuButtonProps } from './NativeMenuButton.ios';
+import React from 'react';
+import { View } from 'react-native';
+import type { NativeContextMenuProps } from './NativeContextMenu.ios';
 
-export default function NativeMenuButton(_props: NativeMenuButtonProps) {
-  return null;
+export default function NativeContextMenu({ children, style }: NativeContextMenuProps) {
+  return <View style={style}>{children}</View>;
 }

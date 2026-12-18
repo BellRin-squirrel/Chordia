@@ -1,23 +1,15 @@
 import { requireNativeView } from 'expo';
 import type { ColorValue, NativeSyntheticEvent, ViewProps } from 'react-native';
-
-export type NativeMenuItem = {
-  key: string;
-  title: string;
-  icon?: string;
-  destructive?: 'true' | 'false';
-  dividerBefore?: 'true' | 'false';
-};
+import type { NativeMenuItem } from './NativeMenuButton.ios';
 
 type NativeMenuItemSelectedEvent = NativeSyntheticEvent<{ key: string }>;
+type NativePreviewPressEvent = NativeSyntheticEvent<Record<string, never>>;
 
-export type NativeMenuButtonProps = ViewProps & {
+export type NativeContextMenuProps = ViewProps & {
   items: NativeMenuItem[];
-  iconName?: string;
-  iconSize?: number;
-  tintColor?: ColorValue;
-  buttonBackgroundColor?: ColorValue;
+  previewBackgroundColor?: ColorValue;
   onMenuItemSelected?: (event: NativeMenuItemSelectedEvent) => void;
+  onPreviewPress?: (event: NativePreviewPressEvent) => void;
 };
 
-export default requireNativeView<NativeMenuButtonProps>('ChordiaNativeMenu', 'NativeMenuButton');
+export default requireNativeView<NativeContextMenuProps>('ChordiaNativeMenu', 'NativeContextMenu');

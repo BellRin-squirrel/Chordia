@@ -34,7 +34,7 @@ import { MeasurableView } from './category/categoryTypes';
 import { LiquidSearchHeaderControl } from './LiquidSearchHeaderControl';
 import { PlaylistSwiftUIMenu } from './PlaylistSwiftUIMenu';
 import { LiquidGlassMenuCard, LiquidGlassMenuItem } from './LiquidGlassMenuCard';
-import NativeMenuButton, { NativeMenuItem } from '../../modules/chordia-native-menu';
+import NativeMenuButton, { NativeContextMenu, NativeMenuItem } from '../../modules/chordia-native-menu';
 
 const DEFAULT_ICON = require('../../assets/images/icon.png');
 const DURATION_CACHE_KEY = 'chordia_song_durations_cache';
@@ -69,6 +69,7 @@ interface SongListRowProps {
   isDark: boolean;
   textColor: string;
   subTextColor: string;
+  previewCardBgColor: string;
   nativeMenuItems: NativeMenuItem[];
   AnimatedMenuButton: any;
   onPressRow: (item: any) => void;
@@ -91,6 +92,7 @@ const SongListRow = React.memo<SongListRowProps>(({
   isDark,
   textColor,
   subTextColor,
+  previewCardBgColor,
   nativeMenuItems,
   AnimatedMenuButton,
   onPressRow,
@@ -191,6 +193,72 @@ const SongListRow = React.memo<SongListRowProps>(({
     [onNativeMenuAction]
   );
 
+  const handleNativePreviewPress = useCallback(() => {
+    Keyboard.dismiss();
+    onPressRow(itemRef.current);
+  }, [onPressRow]);
+
+  if (Platform.OS === 'ios') {
+    return (
+      <View
+        style={[
+          styles.songRow,
+          {
+            height: SONG_ROW_HEIGHT,
+            paddingVertical: 6,
+            paddingLeft: 14,
+            paddingRight: 20,
+            borderBottomWidth: 0,
+            backgroundColor: 'transparent',
+          },
+        ]}
+      >
+        <NativeContextMenu
+          style={{ flex: 1, minWidth: 0 }}
+          items={nativeMenuItems}
+          previewBackgroundColor={previewCardBgColor}
+          onMenuItemSelected={handleNativeSelect}
+          onPreviewPress={handleNativePreviewPress}
+        >
+          <TouchableOpacity
+            style={{
+              flex: 1,
+              flexDirection: 'row',
+              alignItems: 'center',
+              minWidth: 0,
+              paddingVertical: 6,
+              paddingHorizontal: 6,
+            }}
+            onPress={() => {
+              Keyboard.dismiss();
+              onPressRow(itemRef.current);
+            }}
+            activeOpacity={0.6}
+          >
+            <Image
+              source={item.localImageUri ? { uri: item.localImageUri } : DEFAULT_ICON}
+              style={styles.smallArt}
+            />
+            <View style={{ flex: 1, minWidth: 0, overflow: 'hidden', marginRight: 4 }}>
+              <MarqueeText text={item.title} style={[styles.songTitle, { color: textColor }]} />
+              <MarqueeText text={item.artist} style={[styles.songSub, { color: subTextColor, marginTop: 2 }]} />
+            </View>
+          </TouchableOpacity>
+        </NativeContextMenu>
+
+        <NativeMenuButton
+          items={nativeMenuItems}
+          iconName="ellipsis"
+          iconSize={16}
+          tintColor={textColor}
+          buttonBackgroundColor={isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)'}
+          style={{ width: 38, height: 38, marginLeft: 8, flexShrink: 0 }}
+          onMenuItemSelected={handleNativeSelect}
+        />
+      </View>
+    );
+  }
+
   return (
     <Animated.View
       style={{
@@ -226,25 +294,13 @@ const SongListRow = React.memo<SongListRowProps>(({
           </View>
         </TouchableOpacity>
 
-        {Platform.OS === 'ios' ? (
-          <NativeMenuButton
-            items={nativeMenuItems}
-            iconName="ellipsis"
-            iconSize={16}
-            tintColor={textColor}
-            buttonBackgroundColor={isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)'}
-            style={{ width: 38, height: 38, marginLeft: 8, flexShrink: 0 }}
-            onMenuItemSelected={handleNativeSelect}
+        <View ref={menuBtnRef} collapsable={false}>
+          <AnimatedMenuButton
+            onPress={handleMenuPress}
+            isDark={isDark}
+            textStyle={textColor}
           />
-        ) : (
-          <View ref={menuBtnRef} collapsable={false}>
-            <AnimatedMenuButton
-              onPress={handleMenuPress}
-              isDark={isDark}
-              textStyle={textColor}
-            />
-          </View>
-        )}
+        </View>
       </View>
     </Animated.View>
   );
@@ -271,6 +327,7 @@ export const LibrarySongListView = ({
   const { width } = useWindowDimensions();
   const screenBg = dynamicStyles.screenBg || dynamicStyles.bg;
   const collectionBtnColor = isDark ? '#ffffff' : '#000000';
+  const previewCardBgColor = dynamicStyles.card || (isDark ? '#1c1c1e' : '#ffffff');
 
   const topButtonOffset = (insets?.top || 0) + (isPad ? 22 : 12);
   const rightBaseMargin = Math.max(insets?.right || 0, 16);
@@ -589,6 +646,7 @@ export const LibrarySongListView = ({
           isDark={isDark}
           textColor={dynamicStyles.text}
           subTextColor={dynamicStyles.subText}
+          previewCardBgColor={previewCardBgColor}
           nativeMenuItems={nativeMenuItems}
           AnimatedMenuButton={AnimatedMenuButton}
           onPressRow={handlePressRow}
@@ -603,6 +661,7 @@ export const LibrarySongListView = ({
       isDark,
       dynamicStyles.text,
       dynamicStyles.subText,
+      previewCardBgColor,
       nativeMenuItems,
       AnimatedMenuButton,
       handlePressRow,
