@@ -402,24 +402,7 @@ jobs:
             if (!sContent.includes("fun currentReactContextOrNull")) {
               const lastBrace = sContent.lastIndexOf("}");
               if (lastBrace !== -1) {
-                const helper = `
-    private fun currentReactContextOrNull(): com.facebook.react.bridge.ReactContext? {
-        try {
-            val app = applicationContext
-            if (app is com.facebook.react.ReactApplication) {
-                val host = app.reactHost
-                if (host != null) {
-                    return host.currentReactContext
-                }
-            }
-        } catch (_: Throwable) {}
-        return try {
-            reactNativeHost.reactInstanceManager.currentReactContext
-        } catch (_: Throwable) {
-            null
-        }
-    }
-`;
+                const helper = "\n    private fun currentReactContextOrNull(): com.facebook.react.bridge.ReactContext? {\n        try {\n            val app = applicationContext\n            if (app is com.facebook.react.ReactApplication) {\n                val host = app.reactHost\n                if (host != null) {\n                    return host.currentReactContext\n                }\n            }\n        } catch (_: Throwable) {}\n        return try {\n            reactNativeHost.reactInstanceManager.currentReactContext\n        } catch (_: Throwable) {\n            null\n        }\n    }\n";
                 sContent = sContent.slice(0, lastBrace) + helper + sContent.slice(lastBrace);
               }
             }
