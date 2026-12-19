@@ -8,6 +8,7 @@ import * as Haptics from 'expo-haptics';
 import { isLiquidGlassAvailable } from 'expo-glass-effect';
 import {
   Button as SwiftUIButton,
+  Divider as SwiftUIDivider,
   Host as SwiftUIHost,
   HStack,
   Image as SwiftUIImage,
@@ -17,6 +18,7 @@ import {
   buttonBorderShape,
   buttonStyle,
   controlSize,
+  disabled,
   foregroundStyle,
   frame,
   labelStyle,
@@ -54,6 +56,7 @@ export const LibraryCategoryView = ({
   playlistMenuActions, activeMorphRowKey, onOpenPlaylistRowActionSheet,
   pinnedPlaylists = [], pinnedAlbums = [], pinnedArtists = [],
   onTogglePinPlaylist, onTogglePinAlbum, onTogglePinArtist,
+  onUnpinAllInCategory,
 }: any) => {
   const { width, height } = useWindowDimensions();
   const isLandscape = width > height;
@@ -85,6 +88,13 @@ export const LibraryCategoryView = ({
   const pinnedPlaylistSet = useMemo(() => new Set<string>(pinnedPlaylists), [pinnedPlaylists]);
   const pinnedAlbumSet = useMemo(() => new Set<string>(pinnedAlbums), [pinnedAlbums]);
   const pinnedArtistSet = useMemo(() => new Set<string>(pinnedArtists), [pinnedArtists]);
+
+  const hasPinnedInCurrentCategory =
+    category === 'PLAYLISTS'
+      ? pinnedPlaylists.length > 0
+      : category === 'ALBUMS'
+        ? pinnedAlbums.length > 0
+        : pinnedArtists.length > 0;
 
   const compareNames = useCallback(
     (a: string, b: string) =>
@@ -318,30 +328,53 @@ export const LibraryCategoryView = ({
     }
   };
 
-  const createMenuButtons = [
+  const getHeaderTitle = () => {
+    if (category === 'PLAYLISTS') return t('cat_playlists', language);
+    if (category === 'ALBUMS') return t('cat_albums', language);
+    return t('cat_artists', language);
+  };
+
+  const headerMenuButtons = [
+    ...(isPlaylistsTab
+      ? [
+          <SwiftUIButton
+            key="new"
+            label={t('create_new_playlist', language)}
+            systemImage="plus.circle"
+            onPress={() => {
+              setTimeout(() => {
+                playlistMenuActions?.onOpenCreatePlaylistName?.();
+              }, 100);
+            }}
+          />,
+          <SwiftUIButton
+            key="smart"
+            label={t('create_smart_playlist', language)}
+            systemImage="bolt"
+            onPress={() => {
+              setTimeout(() => {
+                playlistMenuActions?.onOpenCreateSmartPlaylist?.();
+              }, 100);
+            }}
+          />,
+          <SwiftUIDivider key="div_unpin" />,
+        ]
+      : []),
     <SwiftUIButton
-      key="new"
-      label={t('create_new_playlist', language)}
-      systemImage="plus.circle"
+      key="unpin_all"
+      label={t('unpin_all_items', language)}
+      systemImage="pin.slash"
+      role="destructive"
+      modifiers={[disabled(!hasPinnedInCurrentCategory)]}
       onPress={() => {
         setTimeout(() => {
-          playlistMenuActions?.onOpenCreatePlaylistName?.();
-        }, 100);
-      }}
-    />,
-    <SwiftUIButton
-      key="smart"
-      label={t('create_smart_playlist', language)}
-      systemImage="bolt"
-      onPress={() => {
-        setTimeout(() => {
-          playlistMenuActions?.onOpenCreateSmartPlaylist?.();
+          onUnpinAllInCategory?.(category, getHeaderTitle());
         }, 100);
       }}
     />,
   ];
 
-  const renderCapsuleCreateMenu = () => {
+  const renderCapsuleHeaderMenu = () => {
     if (Platform.OS === 'ios') {
       return (
         <SwiftUIMenu
@@ -355,7 +388,7 @@ export const LibraryCategoryView = ({
             frame({ width: 42, height: 44, alignment: 'center' }),
           ]}
         >
-          {createMenuButtons}
+          {headerMenuButtons}
         </SwiftUIMenu>
       );
     }
@@ -371,13 +404,13 @@ export const LibraryCategoryView = ({
     );
   };
 
-  const renderSplitCreateMenu = () => {
+  const renderSplitHeaderMenu = () => {
     if (Platform.OS === 'ios') {
       const useLiquidGlass = isLiquidGlassAvailable();
       return (
         <SwiftUIHost matchContents colorScheme={isDark ? 'dark' : 'light'}>
           <SwiftUIMenu
-            label={t('create_new_playlist', language)}
+            label={getHeaderTitle()}
             systemImage="ellipsis"
             modifiers={[
               buttonStyle(useLiquidGlass ? 'glass' : 'bordered'),
@@ -387,7 +420,7 @@ export const LibraryCategoryView = ({
               foregroundStyle(swiftUIColor),
             ]}
           >
-            {createMenuButtons}
+            {headerMenuButtons}
           </SwiftUIMenu>
         </SwiftUIHost>
       );
@@ -430,12 +463,6 @@ export const LibraryCategoryView = ({
       onAndroidPress={() => onOpenPlaylistRowActionSheet?.(item, undefined, rowKey)}
     />
   );
-
-  const getHeaderTitle = () => {
-    if (category === 'PLAYLISTS') return t('cat_playlists', language);
-    if (category === 'ALBUMS') return t('cat_albums', language);
-    return t('cat_artists', language);
-  };
 
   const keyExtractor = useCallback(
     (item: any, index: number) => {
@@ -716,9 +743,9 @@ export const LibraryCategoryView = ({
         rightBaseMargin={headerRightMargin}
         leftReservedWidth={headerLeftReserved}
         screenWidth={width}
-        hasRightMenu={isPlaylistsTab}
-        renderRightCapsuleMenu={isPlaylistsTab ? renderCapsuleCreateMenu : undefined}
-        renderRightSplitMenu={isPlaylistsTab ? renderSplitCreateMenu : undefined}
+        hasRightMenu={true}
+        renderRightCapsuleMenu={renderCapsuleHeaderMenu}
+        renderRightSplitMenu={renderSplitHeaderMenu}
       />
     </View>
   );

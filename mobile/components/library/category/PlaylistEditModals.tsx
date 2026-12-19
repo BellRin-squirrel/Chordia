@@ -14,11 +14,12 @@ type LiquidGlassMenuOptionProps = {
   onPress: () => void;
   isDark: boolean;
   style?: StyleProp<ViewStyle>;
+  disabled?: boolean;
 };
 
-const LiquidGlassMenuOption = ({ children, onPress, style }: LiquidGlassMenuOptionProps) => {
+const LiquidGlassMenuOption = ({ children, onPress, style, disabled }: LiquidGlassMenuOptionProps) => {
   return (
-    <TouchableOpacity style={style} onPress={onPress} activeOpacity={0.6}>
+    <TouchableOpacity style={style} onPress={onPress} activeOpacity={0.6} disabled={disabled}>
       {children}
     </TouchableOpacity>
   );
@@ -49,9 +50,12 @@ const AnimatedCancelButton = ({ onPress, dynamicStyles, label }: any) => {
 
 interface PlaylistEditModalsProps {
   headerMenuVisible: boolean;
+  headerMenuCategory?: string;
+  hasPinnedInCategory?: boolean;
   onCloseHeaderMenu: (callback?: () => void) => void;
   onOpenCreatePlaylistName: () => void;
   onOpenCreateSmartPlaylist: () => void;
+  onUnpinAllInCategory?: () => void;
 
   createNameModalVisible: boolean;
   createNameMode?: 'normal' | 'smart';
@@ -95,9 +99,12 @@ interface PlaylistEditModalsProps {
 
 export const PlaylistEditModals: React.FC<PlaylistEditModalsProps> = ({
   headerMenuVisible,
+  headerMenuCategory = 'PLAYLISTS',
+  hasPinnedInCategory = false,
   onCloseHeaderMenu,
   onOpenCreatePlaylistName,
   onOpenCreateSmartPlaylist,
+  onUnpinAllInCategory,
 
   createNameModalVisible,
   createNameMode = 'normal',
@@ -154,9 +161,11 @@ export const PlaylistEditModals: React.FC<PlaylistEditModalsProps> = ({
     });
   };
 
+  const isPlaylistsCategory = headerMenuCategory === 'PLAYLISTS';
+
   return (
     <>
-      {/* 1. ヘッダー3点メニュー */}
+      {/* 1. ヘッダー3点メニュー（Android / フォールバック用） */}
       <Modal visible={headerMenuVisible} transparent animationType="none">
         <TouchableWithoutFeedback onPress={() => closeHeaderMenuWithAnim()}>
           <Animated.View style={{ 
@@ -168,22 +177,36 @@ export const PlaylistEditModals: React.FC<PlaylistEditModalsProps> = ({
             <TouchableWithoutFeedback>
               <Animated.View style={{ gap: 10, transform: [{ translateY: sheetAnimHeader.interpolate({ inputRange: [0, 1], outputRange: [300, 0] }) }] }}>
                 <View style={{ backgroundColor: dynamicStyles.card, borderRadius: 20, overflow: 'hidden', borderWidth: 1, borderColor: dynamicStyles.border }}>
-                  <LiquidGlassMenuOption
-                    isDark={isDark}
-                    style={{ flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12, borderBottomWidth: 1, borderBottomColor: dynamicStyles.border }}
-                    onPress={() => closeHeaderMenuWithAnim(onOpenCreatePlaylistName)}
-                  >
-                    <Ionicons name="add-circle-outline" size={22} color={themeColor} />
-                    <Text style={{ color: dynamicStyles.text, fontSize: 16, fontWeight: '600' }}>{t('create_new_playlist', language)}</Text>
-                  </LiquidGlassMenuOption>
+                  {isPlaylistsCategory && (
+                    <>
+                      <LiquidGlassMenuOption
+                        isDark={isDark}
+                        style={{ flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12, borderBottomWidth: 1, borderBottomColor: dynamicStyles.border }}
+                        onPress={() => closeHeaderMenuWithAnim(onOpenCreatePlaylistName)}
+                      >
+                        <Ionicons name="add-circle-outline" size={22} color={themeColor} />
+                        <Text style={{ color: dynamicStyles.text, fontSize: 16, fontWeight: '600' }}>{t('create_new_playlist', language)}</Text>
+                      </LiquidGlassMenuOption>
+
+                      <LiquidGlassMenuOption
+                        isDark={isDark}
+                        style={{ flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12, borderBottomWidth: 1, borderBottomColor: dynamicStyles.border }}
+                        onPress={() => closeHeaderMenuWithAnim(onOpenCreateSmartPlaylist)}
+                      >
+                        <Ionicons name="flash-outline" size={22} color={themeColor} />
+                        <Text style={{ color: dynamicStyles.text, fontSize: 16, fontWeight: '600' }}>{t('create_smart_playlist', language)}</Text>
+                      </LiquidGlassMenuOption>
+                    </>
+                  )}
 
                   <LiquidGlassMenuOption
                     isDark={isDark}
-                    style={{ flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 }}
-                    onPress={() => closeHeaderMenuWithAnim(onOpenCreateSmartPlaylist)}
+                    disabled={!hasPinnedInCategory}
+                    style={{ flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12, opacity: hasPinnedInCategory ? 1 : 0.4 }}
+                    onPress={() => closeHeaderMenuWithAnim(onUnpinAllInCategory)}
                   >
-                    <Ionicons name="flash-outline" size={22} color={themeColor} />
-                    <Text style={{ color: dynamicStyles.text, fontSize: 16, fontWeight: '600' }}>{t('create_smart_playlist', language)}</Text>
+                    <Ionicons name="pin-outline" size={22} color="#ef4444" />
+                    <Text style={{ color: '#ef4444', fontSize: 16, fontWeight: '600' }}>{t('unpin_all_items', language)}</Text>
                   </LiquidGlassMenuOption>
                 </View>
 

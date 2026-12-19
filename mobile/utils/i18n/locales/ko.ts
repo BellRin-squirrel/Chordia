@@ -547,4 +547,7 @@ export const ko: Record<string, string> = {
   pin_item: '고정',
   unpin_item: '고정 해제',
   next_step_btn: '다음',
+  unpin_all_items: '모든 고정 해제',
+  unpin_all_confirm_desc: '"{category}"의 모든 고정을 해제하시겠습니까?',
+  unpin_all_btn: '모두 해제',
 };

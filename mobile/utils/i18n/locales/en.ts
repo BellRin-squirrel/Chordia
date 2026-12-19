@@ -547,4 +547,7 @@ export const en: Record<string, string> = {
   pin_item: 'Pin',
   unpin_item: 'Unpin',
   next_step_btn: 'Next',
+  unpin_all_items: 'Unpin All',
+  unpin_all_confirm_desc: 'Unpin all items in "{category}"?',
+  unpin_all_btn: 'Unpin All',
 };

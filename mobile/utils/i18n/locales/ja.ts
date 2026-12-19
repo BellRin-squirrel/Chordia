@@ -546,4 +546,7 @@ export const ja: Record<string, string> = {
   pin_item: 'ピン留め',
   unpin_item: 'ピン留めを解除',
   next_step_btn: '次へ',
+  unpin_all_items: 'ピン留めをすべて解除',
+  unpin_all_confirm_desc: '「{category}」のすべてのピン留めを解除しますか？',
+  unpin_all_btn: 'すべて解除',
 };

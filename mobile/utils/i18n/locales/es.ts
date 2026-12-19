@@ -547,4 +547,7 @@ export const es: Record<string, string> = {
   pin_item: 'Fijar',
   unpin_item: 'Desfijar',
   next_step_btn: 'Siguiente',
+  unpin_all_items: 'Desfijar todo',
+  unpin_all_confirm_desc: '¿Desfijar todos los elementos de "{category}"?',
+  unpin_all_btn: 'Desfijar todo',
 };

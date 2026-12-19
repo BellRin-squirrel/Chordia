@@ -547,4 +547,7 @@ export const de: Record<string, string> = {
   pin_item: 'Anheften',
   unpin_item: 'Lösen',
   next_step_btn: 'Weiter',
+  unpin_all_items: 'Alle lösen',
+  unpin_all_confirm_desc: 'Alle angehefteten Elemente in „{category}“ lösen?',
+  unpin_all_btn: 'Alle lösen',
 };

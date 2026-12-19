@@ -235,6 +235,42 @@ export const Library = ({
     });
   };
 
+  const handleUnpinAllInCategory = (cat: string, categoryTitle?: string) => {
+    const label =
+      categoryTitle ||
+      (cat === 'PLAYLISTS'
+        ? t('cat_playlists', language)
+        : cat === 'ALBUMS'
+          ? t('cat_albums', language)
+          : t('cat_artists', language));
+
+    Alert.alert(
+      t('unpin_all_items', language),
+      t('unpin_all_confirm_desc', language).replace('{category}', label),
+      [
+        { text: t('cancel', language), style: 'cancel' },
+        {
+          text: t('unpin_all_btn', language),
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              if (cat === 'PLAYLISTS') {
+                setPinnedPlaylists([]);
+                await AsyncStorage.removeItem(PINNED_PLAYLISTS_KEY);
+              } else if (cat === 'ALBUMS') {
+                setPinnedAlbums([]);
+                await AsyncStorage.removeItem(PINNED_ALBUMS_KEY);
+              } else if (cat === 'ARTISTS') {
+                setPinnedArtists([]);
+                await AsyncStorage.removeItem(PINNED_ARTISTS_KEY);
+              }
+            } catch (e) {}
+          },
+        },
+      ]
+    );
+  };
+
   useEffect(() => {
     if (resetTrigger && resetTrigger > 0) {
       if (navStack.length > 1) {
@@ -1052,6 +1088,7 @@ export const Library = ({
                 onTogglePinPlaylist={togglePinPlaylist}
                 onTogglePinAlbum={togglePinAlbum}
                 onTogglePinArtist={togglePinArtist}
+                onUnpinAllInCategory={handleUnpinAllInCategory}
               />
               <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#000', opacity: layer2Darken }]} />
             </Animated.View>
@@ -1206,9 +1243,18 @@ export const Library = ({
       {/* プレイリスト 新規作成・曲編集・リネームモーダル */}
       <PlaylistEditModals 
         headerMenuVisible={headerMenuVisible}
+        headerMenuCategory={navStack[1] || 'PLAYLISTS'}
+        hasPinnedInCategory={
+          navStack[1] === 'ALBUMS'
+            ? pinnedAlbums.length > 0
+            : navStack[1] === 'ARTISTS'
+              ? pinnedArtists.length > 0
+              : pinnedPlaylists.length > 0
+        }
         onCloseHeaderMenu={() => setHeaderMenuVisible(false)}
         onOpenCreatePlaylistName={playlistMenuActions.onOpenCreatePlaylistName}
         onOpenCreateSmartPlaylist={playlistMenuActions.onOpenCreateSmartPlaylist}
+        onUnpinAllInCategory={() => handleUnpinAllInCategory(navStack[1] || 'PLAYLISTS')}
 
         createNameModalVisible={createNameModalVisible}
         createNameMode={createNameMode}

@@ -546,4 +546,7 @@ export const fr: Record<string, string> = {
   pin_item: 'Épingler',
   unpin_item: 'Désépingler',
   next_step_btn: 'Suivant',
+  unpin_all_items: 'Tout désépingler',
+  unpin_all_confirm_desc: 'Désépingler tous les éléments dans « {category} » ?',
+  unpin_all_btn: 'Tout désépingler',
 };
