@@ -80,16 +80,23 @@ public final class ChordiaNativeMenuView: ExpoView {
   public required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
 
+    button.translatesAutoresizingMaskIntoConstraints = false
     button.showsMenuAsPrimaryAction = true
     button.backgroundColor = .clear
     addSubview(button)
+
+    NSLayoutConstraint.activate([
+      button.leadingAnchor.constraint(equalTo: leadingAnchor),
+      button.trailingAnchor.constraint(equalTo: trailingAnchor),
+      button.topAnchor.constraint(equalTo: topAnchor),
+      button.bottomAnchor.constraint(equalTo: bottomAnchor)
+    ])
 
     updateAppearance()
   }
 
   public override func layoutSubviews() {
     super.layoutSubviews()
-    button.frame = bounds
     if #unavailable(iOS 15.0) {
       let radius = min(bounds.width, bounds.height) / 2.0
       if button.layer.cornerRadius != radius {
@@ -140,11 +147,11 @@ public final class ChordiaNativeMenuView: ExpoView {
     let image = UIImage(systemName: iconName, withConfiguration: symbolConfig)
 
     if #available(iOS 15.0, *) {
-      var config = UIButton.Configuration.plain()
+      var config = UIButton.Configuration.filled()
       config.image = image
       config.baseForegroundColor = iconTintColor
+      config.baseBackgroundColor = buttonBgColor
       config.cornerStyle = .capsule
-      config.background.backgroundColor = buttonBgColor
       config.contentInsets = .zero
       button.backgroundColor = .clear
       button.configuration = config
