@@ -65,27 +65,103 @@ private enum ChordiaMenuBuilder {
     }
     return UIMenu(title: "", children: menuChildren)
   }
+
+  static func parseColor(_ raw: String?) -> UIColor? {
+    guard let str = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !str.isEmpty else {
+      return nil
+    }
+    if str == "transparent" || str == "clear" {
+      return .clear
+    }
+    if str.hasPrefix("#") {
+      let hex = String(str.dropFirst())
+      var value: UInt64 = 0
+      guard Scanner(string: hex).scanHexInt64(&value) else { return nil }
+      switch hex.count {
+      case 3:
+        let r = CGFloat((value >> 8) & 0xF) / 15.0
+        let g = CGFloat((value >> 4) & 0xF) / 15.0
+        let b = CGFloat(value & 0xF) / 15.0
+        return UIColor(red: r, green: g, blue: b, alpha: 1.0)
+      case 6:
+        let r = CGFloat((value >> 16) & 0xFF) / 255.0
+        let g = CGFloat((value >> 8) & 0xFF) / 255.0
+        let b = CGFloat(value & 0xFF) / 255.0
+        return UIColor(red: r, green: g, blue: b, alpha: 1.0)
+      case 8:
+        let r = CGFloat((value >> 24) & 0xFF) / 255.0
+        let g = CGFloat((value >> 16) & 0xFF) / 255.0
+        let b = CGFloat((value >> 8) & 0xFF) / 255.0
+        let a = CGFloat(value & 0xFF) / 255.0
+        return UIColor(red: r, green: g, blue: b, alpha: a)
+      default:
+        return nil
+      }
+    }
+    if str.lowercased().hasPrefix("rgb") {
+      let inner = str
+        .replacingOccurrences(of: "rgba(", with: "", options: .caseInsensitive)
+        .replacingOccurrences(of: "rgb(", with: "", options: .caseInsensitive)
+        .replacingOccurrences(of: ")", with: "")
+      let parts = inner.split(separator: ",").map {
+        Double($0.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0.0
+      }
+      if parts.count >= 3 {
+        let r = CGFloat(max(0.0, min(255.0, parts[0])) / 255.0)
+        let g = CGFloat(max(0.0, min(255.0, parts[1])) / 255.0)
+        let b = CGFloat(max(0.0, min(255.0, parts[2])) / 255.0)
+        let a = parts.count >= 4 ? CGFloat(max(0.0, min(1.0, parts[3]))) : 1.0
+        return UIColor(red: r, green: g, blue: b, alpha: a)
+      }
+    }
+    return nil
+  }
 }
 
 public final class ChordiaNativeMenuView: ExpoView {
   let onMenuItemSelected = EventDispatcher()
 
-  private let button = UIButton(type: .system)
+  private let bgView = UIView()
+  private let iconView = UIImageView()
+  private let button = UIButton(type: .custom)
+
   private var currentItems: [[String: String]] = []
   private var iconName: String = "ellipsis"
   private var iconSize: Double = 16.0
-  private var iconTintColor: UIColor = .label
-  private var buttonBgColor: UIColor = .clear
+  private var iconColor: UIColor = .label
+  private var buttonBgColor: UIColor = UIColor(white: 0.5, alpha: 0.1)
 
   public required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
 
+    bgView.translatesAutoresizingMaskIntoConstraints = false
+    bgView.isUserInteractionEnabled = false
+    bgView.layer.masksToBounds = true
+
+    iconView.translatesAutoresizingMaskIntoConstraints = false
+    iconView.isUserInteractionEnabled = false
+    iconView.contentMode = .center
+
     button.translatesAutoresizingMaskIntoConstraints = false
     button.showsMenuAsPrimaryAction = true
     button.backgroundColor = .clear
+    button.layer.masksToBounds = true
+
+    addSubview(bgView)
+    addSubview(iconView)
     addSubview(button)
 
     NSLayoutConstraint.activate([
+      bgView.leadingAnchor.constraint(equalTo: leadingAnchor),
+      bgView.trailingAnchor.constraint(equalTo: trailingAnchor),
+      bgView.topAnchor.constraint(equalTo: topAnchor),
+      bgView.bottomAnchor.constraint(equalTo: bottomAnchor),
+
+      iconView.leadingAnchor.constraint(equalTo: leadingAnchor),
+      iconView.trailingAnchor.constraint(equalTo: trailingAnchor),
+      iconView.topAnchor.constraint(equalTo: topAnchor),
+      iconView.bottomAnchor.constraint(equalTo: bottomAnchor),
+
       button.leadingAnchor.constraint(equalTo: leadingAnchor),
       button.trailingAnchor.constraint(equalTo: trailingAnchor),
       button.topAnchor.constraint(equalTo: topAnchor),
@@ -97,12 +173,12 @@ public final class ChordiaNativeMenuView: ExpoView {
 
   public override func layoutSubviews() {
     super.layoutSubviews()
-    if #unavailable(iOS 15.0) {
-      let radius = min(bounds.width, bounds.height) / 2.0
-      if button.layer.cornerRadius != radius {
-        button.layer.cornerRadius = radius
-        button.clipsToBounds = true
-      }
+    let radius = min(bounds.width, bounds.height) / 2.0
+    if bgView.layer.cornerRadius != radius {
+      bgView.layer.cornerRadius = radius
+    }
+    if button.layer.cornerRadius != radius {
+      button.layer.cornerRadius = radius
     }
   }
 
@@ -132,34 +208,24 @@ public final class ChordiaNativeMenuView: ExpoView {
     }
   }
 
-  func setTintColorProp(_ color: UIColor?) {
-    iconTintColor = color ?? .label
+  func setIconColorProp(_ colorStr: String?) {
+    iconColor = ChordiaMenuBuilder.parseColor(colorStr) ?? .label
     updateAppearance()
   }
 
-  func setButtonBackgroundColor(_ color: UIColor?) {
-    buttonBgColor = color ?? .clear
+  func setButtonBackgroundColor(_ colorStr: String?) {
+    buttonBgColor = ChordiaMenuBuilder.parseColor(colorStr) ?? UIColor(white: 0.5, alpha: 0.1)
     updateAppearance()
   }
 
   private func updateAppearance() {
-    let symbolConfig = UIImage.SymbolConfiguration(pointSize: CGFloat(iconSize), weight: .medium)
-    let image = UIImage(systemName: iconName, withConfiguration: symbolConfig)
+    bgView.backgroundColor = buttonBgColor
 
-    if #available(iOS 15.0, *) {
-      var config = UIButton.Configuration.filled()
-      config.image = image
-      config.baseForegroundColor = iconTintColor
-      config.baseBackgroundColor = buttonBgColor
-      config.cornerStyle = .capsule
-      config.contentInsets = .zero
-      button.backgroundColor = .clear
-      button.configuration = config
-    } else {
-      button.setImage(image, for: .normal)
-      button.tintColor = iconTintColor
-      button.backgroundColor = buttonBgColor
-    }
+    let symbolConfig = UIImage.SymbolConfiguration(pointSize: CGFloat(iconSize), weight: .medium)
+    let symbolImage = UIImage(systemName: iconName, withConfiguration: symbolConfig)?
+      .withRenderingMode(.alwaysTemplate)
+    iconView.image = symbolImage
+    iconView.tintColor = iconColor
   }
 }
 
@@ -377,12 +443,12 @@ public final class ChordiaNativeMenuModule: Module {
         view.setIconSize(size)
       }
 
-      Prop("tintColor") { (view, color: UIColor?) in
-        view.setTintColorProp(color)
+      Prop("iconColor") { (view, colorStr: String?) in
+        view.setIconColorProp(colorStr)
       }
 
-      Prop("buttonBackgroundColor") { (view, color: UIColor?) in
-        view.setButtonBackgroundColor(color)
+      Prop("buttonBackgroundColor") { (view, colorStr: String?) in
+        view.setButtonBackgroundColor(colorStr)
       }
     }
 
