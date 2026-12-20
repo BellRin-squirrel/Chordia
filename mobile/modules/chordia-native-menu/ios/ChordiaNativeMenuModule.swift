@@ -233,6 +233,8 @@ public final class ChordiaNativeContextMenuView: ExpoView, UIContextMenuInteract
   let onMenuItemSelected = EventDispatcher()
   let onPreviewPress = EventDispatcher()
 
+  // Fabric が追跡する self ではなく、この内側コンテナを持ち上げることでアンマウント時のインデックスズレを防ぐ
+  private let innerContainer = UIView()
   private var currentItems: [[String: String]] = []
   private var previewBgColor: UIColor?
   private var previewCornerRadius: Double = 16.0
@@ -240,8 +242,30 @@ public final class ChordiaNativeContextMenuView: ExpoView, UIContextMenuInteract
 
   public required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
+
+    innerContainer.backgroundColor = .clear
+    innerContainer.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    innerContainer.frame = bounds
+    addSubview(innerContainer)
+
     let interaction = UIContextMenuInteraction(delegate: self)
-    addInteraction(interaction)
+    innerContainer.addInteraction(interaction)
+  }
+
+  public override func layoutSubviews() {
+    super.layoutSubviews()
+    if innerContainer.superview === self {
+      innerContainer.frame = bounds
+    }
+  }
+
+  public override func mountChildComponentView(_ childComponentView: UIView, index: Int) {
+    let safeIndex = min(max(0, index), innerContainer.subviews.count)
+    innerContainer.insertSubview(childComponentView, at: safeIndex)
+  }
+
+  public override func unmountChildComponentView(_ childComponentView: UIView, index: Int) {
+    childComponentView.removeFromSuperview()
   }
 
   func setItems(_ items: [[String: String]]) {
@@ -261,7 +285,10 @@ public final class ChordiaNativeContextMenuView: ExpoView, UIContextMenuInteract
     if let bg = previewBgColor {
       params.backgroundColor = bg
     }
-    params.visiblePath = UIBezierPath(roundedRect: bounds, cornerRadius: CGFloat(previewCornerRadius))
+    params.visiblePath = UIBezierPath(
+      roundedRect: innerContainer.bounds,
+      cornerRadius: CGFloat(previewCornerRadius)
+    )
     return params
   }
 
@@ -269,7 +296,7 @@ public final class ChordiaNativeContextMenuView: ExpoView, UIContextMenuInteract
     _ interaction: UIContextMenuInteraction,
     configurationForMenuAtLocation location: CGPoint
   ) -> UIContextMenuConfiguration? {
-    guard !currentItems.isEmpty, window != nil else {
+    guard !currentItems.isEmpty, innerContainer.window != nil else {
       return nil
     }
     pendingActionKey = nil
@@ -288,8 +315,8 @@ public final class ChordiaNativeContextMenuView: ExpoView, UIContextMenuInteract
     configuration: UIContextMenuConfiguration,
     highlightPreviewForItemWithIdentifier identifier: NSCopying
   ) -> UITargetedPreview? {
-    guard window != nil else { return nil }
-    return UITargetedPreview(view: self, parameters: makePreviewParameters())
+    guard innerContainer.window != nil else { return nil }
+    return UITargetedPreview(view: innerContainer, parameters: makePreviewParameters())
   }
 
   @available(iOS 16.0, *)
@@ -298,24 +325,24 @@ public final class ChordiaNativeContextMenuView: ExpoView, UIContextMenuInteract
     configuration: UIContextMenuConfiguration,
     dismissalPreviewForItemWithIdentifier identifier: NSCopying
   ) -> UITargetedPreview? {
-    guard window != nil else { return nil }
-    return UITargetedPreview(view: self, parameters: makePreviewParameters())
+    guard innerContainer.window != nil else { return nil }
+    return UITargetedPreview(view: innerContainer, parameters: makePreviewParameters())
   }
 
   public func contextMenuInteraction(
     _ interaction: UIContextMenuInteraction,
     previewForHighlightingMenuWithConfiguration configuration: UIContextMenuConfiguration
   ) -> UITargetedPreview? {
-    guard window != nil else { return nil }
-    return UITargetedPreview(view: self, parameters: makePreviewParameters())
+    guard innerContainer.window != nil else { return nil }
+    return UITargetedPreview(view: innerContainer, parameters: makePreviewParameters())
   }
 
   public func contextMenuInteraction(
     _ interaction: UIContextMenuInteraction,
     previewForDismissingMenuWithConfiguration configuration: UIContextMenuConfiguration
   ) -> UITargetedPreview? {
-    guard window != nil else { return nil }
-    return UITargetedPreview(view: self, parameters: makePreviewParameters())
+    guard innerContainer.window != nil else { return nil }
+    return UITargetedPreview(view: innerContainer, parameters: makePreviewParameters())
   }
 
   public func contextMenuInteraction(

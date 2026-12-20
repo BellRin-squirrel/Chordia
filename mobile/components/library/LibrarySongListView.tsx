@@ -247,15 +247,17 @@ const SongListRow = React.memo<SongListRowProps>(({
           </TouchableOpacity>
         </NativeContextMenu>
 
-        <NativeMenuButton
-          items={nativeMenuItems}
-          iconName="ellipsis"
-          iconSize={16}
-          iconColor={textColor}
-          buttonBackgroundColor={isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)'}
-          style={{ width: 38, height: 38, marginLeft: 8, flexShrink: 0 }}
-          onMenuItemSelected={handleNativeSelect}
-        />
+        <View collapsable={false} style={{ width: 38, height: 38, marginLeft: 8, flexShrink: 0 }}>
+          <NativeMenuButton
+            items={nativeMenuItems}
+            iconName="ellipsis"
+            iconSize={16}
+            iconColor={textColor}
+            buttonBackgroundColor={isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)'}
+            style={{ width: 38, height: 38 }}
+            onMenuItemSelected={handleNativeSelect}
+          />
+        </View>
       </View>
     );
   }
