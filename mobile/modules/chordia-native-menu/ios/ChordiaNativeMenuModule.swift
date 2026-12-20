@@ -280,6 +280,25 @@ public final class ChordiaNativeContextMenuView: ExpoView, UIContextMenuInteract
     previewCornerRadius = (radius != nil && radius! >= 0) ? radius! : 16.0
   }
 
+  // 長押しメニュー確定時に React Native 側の進行中タッチ（onPress 等）を確実にキャンセルする
+  private func cancelReactTouchHandlers() {
+    var current: UIView? = self
+    while let view = current {
+      if let recognizers = view.gestureRecognizers {
+        for gr in recognizers {
+          let className = String(describing: type(of: gr))
+          if className.contains("RCT") && className.contains("TouchHandler") {
+            if gr.isEnabled {
+              gr.isEnabled = false
+              gr.isEnabled = true
+            }
+          }
+        }
+      }
+      current = view.superview
+    }
+  }
+
   private func makePreviewParameters() -> UIPreviewParameters {
     let params = UIPreviewParameters()
     if let bg = previewBgColor {
@@ -300,6 +319,7 @@ public final class ChordiaNativeContextMenuView: ExpoView, UIContextMenuInteract
       return nil
     }
     pendingActionKey = nil
+    cancelReactTouchHandlers()
     window?.endEditing(true)
     return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
       guard let self = self else { return UIMenu() }
@@ -316,6 +336,7 @@ public final class ChordiaNativeContextMenuView: ExpoView, UIContextMenuInteract
     highlightPreviewForItemWithIdentifier identifier: NSCopying
   ) -> UITargetedPreview? {
     guard innerContainer.window != nil else { return nil }
+    cancelReactTouchHandlers()
     return UITargetedPreview(view: innerContainer, parameters: makePreviewParameters())
   }
 
@@ -334,6 +355,7 @@ public final class ChordiaNativeContextMenuView: ExpoView, UIContextMenuInteract
     previewForHighlightingMenuWithConfiguration configuration: UIContextMenuConfiguration
   ) -> UITargetedPreview? {
     guard innerContainer.window != nil else { return nil }
+    cancelReactTouchHandlers()
     return UITargetedPreview(view: innerContainer, parameters: makePreviewParameters())
   }
 
@@ -343,6 +365,14 @@ public final class ChordiaNativeContextMenuView: ExpoView, UIContextMenuInteract
   ) -> UITargetedPreview? {
     guard innerContainer.window != nil else { return nil }
     return UITargetedPreview(view: innerContainer, parameters: makePreviewParameters())
+  }
+
+  public func contextMenuInteraction(
+    _ interaction: UIContextMenuInteraction,
+    willDisplayMenuFor configuration: UIContextMenuConfiguration,
+    animator: UIContextMenuInteractionAnimating?
+  ) {
+    cancelReactTouchHandlers()
   }
 
   public func contextMenuInteraction(
