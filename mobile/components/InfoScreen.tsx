@@ -1,17 +1,34 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   View, Text, FlatList, TouchableOpacity, Animated, StyleSheet, 
-  TouchableWithoutFeedback, useWindowDimensions, Easing, Platform, Pressable
+  TouchableWithoutFeedback, useWindowDimensions, Easing, Platform
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
-import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
-import { SymbolView } from 'expo-symbols';
+import { isLiquidGlassAvailable } from 'expo-glass-effect';
+import {
+  Button as SwiftUIButton,
+  Host as SwiftUIHost,
+} from '@expo/ui/swift-ui';
+import {
+  buttonBorderShape,
+  buttonStyle,
+  controlSize,
+  foregroundStyle,
+  labelStyle,
+} from '@expo/ui/swift-ui/modifiers';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { PanGestureHandler, State, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { styles } from '../styles/styles';
 import { t } from '../utils/i18n';
 import { verifyChordiaSyncSession, syncMusicAndPlaylistsToCloud } from '../utils/chordiaSync';
+import {
+  SongCustomEqualizer,
+  areCustomEqualizersEqual,
+  normalizeCustomEqualizer,
+  normalizeISRC,
+  notifySongLibraryUpdated,
+} from '../utils/equalizer';
 
 import { InfoSettingsView } from './info/InfoSettingsView';
 import { InfoAccountView } from './info/InfoAccountView';
@@ -21,8 +38,21 @@ import { InfoEditSongView } from './info/InfoEditSongView';
 import { InfoLicenseView } from './info/InfoLicenseView';
 import { InfoEqualizerView } from './info/InfoEqualizerView';
 import { InfoVolumeBoostView } from './info/InfoVolumeBoostView';
+import { CUSTOM_EQ_KEEP_SENTINEL } from './info/SongCustomEqSection';
 
 const HISTORY_KEY = 'chordia_focus_history';
+
+const toSwiftUIColor = (color: string) => {
+  if (!color) return '#007AFF';
+  const rgbMatch = color.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (rgbMatch) {
+    const hex = [rgbMatch[1], rgbMatch[2], rgbMatch[3]]
+      .map((n) => Math.max(0, Math.min(255, parseInt(n, 10))).toString(16).padStart(2, '0'))
+      .join('');
+    return `#${hex}`;
+  }
+  return color;
+};
 
 const AnimatedMenuButton = ({ onPress, isDark, textStyle, disabled = false }: any) => {
   const scale = useRef(new Animated.Value(1)).current;
@@ -91,6 +121,7 @@ export const InfoScreen = ({
   const [editDisc, setEditDisc] = useState('');
   const [editYear, setEditYear] = useState('');
   const [editIsrc, setEditIsrc] = useState('');
+  const [editCustomEq, setEditCustomEq] = useState<SongCustomEqualizer | null | undefined | typeof CUSTOM_EQ_KEEP_SENTINEL>(null);
   const [editLyric, setEditLyric] = useState('');
 
   const menuItems = [
@@ -174,6 +205,12 @@ export const InfoScreen = ({
     setEditYear(getCommonValue(songs, 'year', isMulti ? keepStr : ''));
     setEditIsrc(getCommonValue(songs, 'isrc', isMulti ? keepStr : ''));
     setEditLyric(getCommonValue(songs, 'lyric', isMulti ? keepStr : ''));
+
+    const normalizedEqList = songs.map((s) => normalizeCustomEqualizer(s?.customEqualizer));
+    const firstEq = normalizedEqList[0];
+    const allSameEq = normalizedEqList.every((eq) => areCustomEqualizersEqual(eq, firstEq));
+    setEditCustomEq(allSameEq ? (firstEq || null) : CUSTOM_EQ_KEEP_SENTINEL);
+
     pushView('EDIT_SONG');
   };
 
@@ -191,7 +228,10 @@ export const InfoScreen = ({
         if (editTrack !== keepStr) updated.track = editTrack.trim() ? parseInt(editTrack.trim(), 10) : undefined;
         if (editDisc !== keepStr) updated.disc = editDisc.trim() ? parseInt(editDisc.trim(), 10) : undefined;
         if (editYear !== keepStr) updated.year = editYear.trim() ? parseInt(editYear.trim(), 10) : undefined;
-        if (editIsrc !== keepStr) updated.isrc = editIsrc.trim() ? editIsrc.trim().toUpperCase() : undefined;
+        if (editIsrc !== keepStr) updated.isrc = normalizeISRC(editIsrc);
+        if (editCustomEq !== CUSTOM_EQ_KEEP_SENTINEL) {
+          updated.customEqualizer = normalizeCustomEqualizer(editCustomEq);
+        }
         if (editLyric !== keepStr) updated.lyric = editLyric;
         return updated;
       }
@@ -202,6 +242,8 @@ export const InfoScreen = ({
       await AsyncStorage.setItem('local_library', JSON.stringify(updatedLibrary));
       if (setLocalLibrary) setLocalLibrary(updatedLibrary);
 
+      // 再生中の曲のカスタムEQ・ISRCにも即座に反映
+      notifySongLibraryUpdated(updatedLibrary);
       syncMusicAndPlaylistsToCloud();
 
       popView();
@@ -263,7 +305,40 @@ export const InfoScreen = ({
   const handlePressIn = () => { Animated.spring(backButtonScale, { toValue: 1.85, useNativeDriver: true, bounciness: 15, speed: 20 }).start(); };
   const handlePressOut = () => { Animated.spring(backButtonScale, { toValue: 1, useNativeDriver: true, bounciness: 15, speed: 20 }).start(); };
 
-  const renderHeader = (title: string, rightElement?: React.ReactNode) => (
+  const renderBackButton = () => {
+    if (Platform.OS === 'ios' && isLiquidGlassAvailable()) {
+      const swiftUIColor = toSwiftUIColor(themeColor);
+      return (
+        <SwiftUIHost matchContents colorScheme={isDark ? 'dark' : 'light'}>
+          <SwiftUIButton
+            label={t('back', language)}
+            systemImage="chevron.backward"
+            onPress={popView}
+            modifiers={[
+              buttonStyle('glass'),
+              controlSize('extraLarge'),
+              labelStyle('iconOnly'),
+              buttonBorderShape('circle'),
+              foregroundStyle(swiftUIColor),
+            ]}
+          />
+        </SwiftUIHost>
+      );
+    }
+
+    return (
+      <TouchableWithoutFeedback onPressIn={handlePressIn} onPressOut={handlePressOut} onPress={popView}>
+        <Animated.View style={{ transform: [{ scale: backButtonScale }] }}>
+          <View style={[styles.liquidGlassBackButton, { backgroundColor: isDark ? 'rgba(30,30,30,0.4)' : 'rgba(255,255,255,0.4)', borderColor: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(255,255,255,0.6)' }]}>
+            <BlurView intensity={isDark ? 50 : 80} tint={isDark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
+            <Ionicons name="chevron-back" size={24} color={themeColor} style={{ marginLeft: -2 }} />
+          </View>
+        </Animated.View>
+      </TouchableWithoutFeedback>
+    );
+  };
+
+  const renderHeader = (title: string, rightElement?: React.ReactNode, leftElement?: React.ReactNode) => (
     <View style={[styles.navHeader, { 
       backgroundColor: 'transparent',
       paddingTop: (insets?.top || 0) + padTopOffset, 
@@ -271,30 +346,8 @@ export const InfoScreen = ({
       paddingLeft: isLandscape ? Math.max(insets?.left || 0, 15) : 15, 
       paddingRight: isLandscape ? Math.max(insets?.right || 0, 15) : 15 
     }]}>
-      <View style={styles.navHeaderLeft}>
-        {navStack.length > 1 && (
-          Platform.OS === 'ios' ? (
-            <Pressable onPress={popView} accessibilityRole="button" accessibilityLabel={t('back', language)}>
-              <GlassView
-                glassEffectStyle="regular"
-                isInteractive
-                colorScheme={isDark ? 'dark' : 'light'}
-                style={{ width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}
-              >
-                <SymbolView name="chevron.backward" size={18} weight="medium" tintColor={themeColor} />
-              </GlassView>
-            </Pressable>
-          ) : (
-            <TouchableWithoutFeedback onPressIn={handlePressIn} onPressOut={handlePressOut} onPress={popView}>
-              <Animated.View style={{ transform: [{ scale: backButtonScale }] }}>
-                <View style={[styles.liquidGlassBackButton, { backgroundColor: isDark ? 'rgba(30,30,30,0.4)' : 'rgba(255,255,255,0.4)', borderColor: isDark ? 'rgba(255,255,255,0.15)' : 'rgba(255,255,255,0.6)' }]}>
-                  <BlurView intensity={isDark ? 50 : 80} tint={isDark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
-                  <Ionicons name="chevron-back" size={24} color={themeColor} style={{ marginLeft: -2 }} />
-                </View>
-              </Animated.View>
-            </TouchableWithoutFeedback>
-          )
-        )}
+      <View style={[styles.navHeaderLeft, { width: undefined, minWidth: 60, alignItems: 'flex-start', justifyContent: 'center' }]}>
+        {leftElement !== undefined ? leftElement : (navStack.length > 1 && renderBackButton())}
       </View>
       <Text style={[styles.navHeaderTitle, { color: dynamicStyles.text }]} numberOfLines={1}>{title}</Text>
       <View style={[styles.navHeaderRight, { width: undefined, minWidth: 60, alignItems: 'flex-end', justifyContent: 'center' }]}>
@@ -417,10 +470,12 @@ export const InfoScreen = ({
               )}
               {navStack[2] === 'EDIT_SONG' && (
                 <InfoEditSongView 
-                  dynamicStyles={dynamicStyles} themeColor={themeColor} textColor={textColor} safePadding={safePadding}
+                  dynamicStyles={dynamicStyles} themeColor={themeColor} textColor={textColor} isDark={isDark} safePadding={safePadding}
                   editingTargetSongs={editingTargetSongs} editTitle={editTitle} setEditTitle={setEditTitle} editArtist={editArtist} setEditArtist={setEditArtist}
                   editAlbum={editAlbum} setEditAlbum={setEditAlbum} editTrack={editTrack} setEditTrack={setEditTrack} editDisc={editDisc} setEditDisc={setEditDisc}
-                  editYear={editYear} setEditYear={setEditYear} editIsrc={editIsrc} setEditIsrc={setEditIsrc} editLyric={editLyric} setEditLyric={setEditLyric} saveEditedSongs={saveEditedSongs} renderHeader={renderHeader}
+                  editYear={editYear} setEditYear={setEditYear} editIsrc={editIsrc} setEditIsrc={setEditIsrc}
+                  editCustomEq={editCustomEq} setEditCustomEq={setEditCustomEq}
+                  editLyric={editLyric} setEditLyric={setEditLyric} saveEditedSongs={saveEditedSongs} renderHeader={renderHeader}
                   language={language}
                 />
               )}

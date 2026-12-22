@@ -550,4 +550,12 @@ export const es: Record<string, string> = {
   unpin_all_items: 'Desfijar todo',
   unpin_all_confirm_desc: '¿Desfijar todos los elementos de "{category}"?',
   unpin_all_btn: 'Desfijar todo',
+
+  custom_equalizer: 'Ecualizador personalizado',
+  custom_eq_none: 'Ninguno (Usar preajuste)',
+  custom_eq_custom: 'Personalizado',
+  custom_eq_select_title: 'Seleccionar ecualizador personalizado',
+  custom_eq_adjust_toggle: 'Ajustar frecuencias',
+  custom_eq_clear_btn: 'Quitar ecualizador personalizado',
+  equalizer_priority_note: 'Nota: Si el ecualizador está desactivado, no se aplicará ninguno aunque la canción tenga uno personalizado.\nSi está activado, se priorizará el ecualizador personalizado de la canción y, si no tiene, se usará el preajuste seleccionado aquí.',
 };

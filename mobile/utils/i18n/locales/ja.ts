@@ -549,4 +549,12 @@ export const ja: Record<string, string> = {
   unpin_all_items: 'ピン留めをすべて解除',
   unpin_all_confirm_desc: '「{category}」のすべてのピン留めを解除しますか？',
   unpin_all_btn: 'すべて解除',
+
+  custom_equalizer: 'カスタムイコライザ',
+  custom_eq_none: 'なし (プリセットを使用)',
+  custom_eq_custom: 'カスタム',
+  custom_eq_select_title: 'カスタムイコライザを選択',
+  custom_eq_adjust_toggle: '周波数を個別に微調整',
+  custom_eq_clear_btn: 'カスタム設定を解除',
+  equalizer_priority_note: '※イコライザが無効の場合、曲ごとにカスタムイコライザを設定していても一切適用されません。\n有効の場合、カスタムイコライザが設定されている曲はその設定を優先し、未設定の曲はここで選択したプリセット／設定が使用されます。',
 };

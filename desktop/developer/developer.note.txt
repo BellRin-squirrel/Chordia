@@ -25,4 +25,5 @@ Chorida/src-tauri/target/release/bundle/msi/Chordia_3.2.3_x64_ja-JP.msi など
 
 ymlでも実行可能
 
+アプリアイコン変更
 cargo tauri icon ../../../Downloads/chordia_new.png

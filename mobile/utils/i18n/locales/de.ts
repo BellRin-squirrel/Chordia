@@ -550,4 +550,12 @@ export const de: Record<string, string> = {
   unpin_all_items: 'Alle lösen',
   unpin_all_confirm_desc: 'Alle angehefteten Elemente in „{category}“ lösen?',
   unpin_all_btn: 'Alle lösen',
+
+  custom_equalizer: 'Benutzerdefinierter EQ',
+  custom_eq_none: 'Keine (Preset verwenden)',
+  custom_eq_custom: 'Benutzerdefiniert',
+  custom_eq_select_title: 'Benutzerdefinierten EQ wählen',
+  custom_eq_adjust_toggle: 'Frequenzen feinabstimmen',
+  custom_eq_clear_btn: 'Benutzerdefinierten EQ entfernen',
+  equalizer_priority_note: 'Hinweis: Wenn der Equalizer deaktiviert ist, wird kein EQ angewendet, auch wenn ein Song einen benutzerdefinierten EQ hat.\nWenn aktiviert, wird der benutzerdefinierte EQ des Songs bevorzugt; andere Songs nutzen die hier gewählte Voreinstellung.',
 };

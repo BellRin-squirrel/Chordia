@@ -550,4 +550,12 @@ export const ko: Record<string, string> = {
   unpin_all_items: '모든 고정 해제',
   unpin_all_confirm_desc: '"{category}"의 모든 고정을 해제하시겠습니까?',
   unpin_all_btn: '모두 해제',
+
+  custom_equalizer: '사용자 지정 이퀄라이저',
+  custom_eq_none: '없음 (프리셋 사용)',
+  custom_eq_custom: '사용자 지정',
+  custom_eq_select_title: '사용자 지정 이퀄라이저 선택',
+  custom_eq_adjust_toggle: '주파수 세부 조정',
+  custom_eq_clear_btn: '사용자 지정 EQ 해제',
+  equalizer_priority_note: '※ 이퀄라이저가 꺼져 있으면 곡별 사용자 지정 이퀄라이저가 설정되어 있어도 적용되지 않습니다.\n켜져 있는 경우 사용자 지정 이퀄라이저가 있는 곡은 해당 설정을 우선 적용하며, 없는 곡은 여기에서 선택한 프리셋/설정을 사용합니다.',
 };

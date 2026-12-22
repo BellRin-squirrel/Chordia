@@ -549,4 +549,12 @@ export const fr: Record<string, string> = {
   unpin_all_items: 'Tout désépingler',
   unpin_all_confirm_desc: 'Désépingler tous les éléments dans « {category} » ?',
   unpin_all_btn: 'Tout désépingler',
+
+  custom_equalizer: 'Égaliseur personnalisé',
+  custom_eq_none: 'Aucun (Utiliser le préréglage)',
+  custom_eq_custom: 'Personnalisé',
+  custom_eq_select_title: 'Choisir un égaliseur personnalisé',
+  custom_eq_adjust_toggle: 'Ajuster les fréquences',
+  custom_eq_clear_btn: 'Supprimer l\'EQ personnalisé',
+  equalizer_priority_note: 'Remarque : lorsque l\'égaliseur est désactivé, aucun effet n\'est appliqué même si un morceau possède un égaliseur personnalisé.\nLorsqu\'il est activé, l\'égaliseur personnalisé du morceau est prioritaire ; sinon, le préréglage sélectionné ici est utilisé.',
 };

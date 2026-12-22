@@ -17,8 +17,12 @@ import { useFocusAudioEngine, FocusPlaybackSnapshot } from './audio/useFocusAudi
 import { usePlayerSync } from './audio/usePlayerSync';
 import { 
   initEqualizer, 
-  applyEqualizerSettings, 
-  addEqualizerChangeListener, 
+  applyEqualizerSettings,
+  applyEffectiveEqualizerForSong,
+  getStoredEqualizerBaseSettings,
+  resolveEffectiveEqualizer,
+  addEqualizerChangeListener,
+  addSongLibraryUpdateListener,
   EqualizerApplyPayload,
   setSoundCheckGain,
   setAppVolumeMultiplierNative
@@ -59,7 +63,6 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
   const appVolumeSettingRef = useRef<VolumeMultiplierSetting>(DEFAULT_VOLUME_SETTING);
   const isEQEnabledRef = useRef<boolean>(false);
 
-  // RNTP の初期ロード時（add直後）に一瞬発生する先頭トラック（index 0）のゴミイベント破棄用ガード
   const expectedTrackUriRef = useRef<string | null>(null);
   const lastRecordedTrackUriRef = useRef<string | null>(null);
 
@@ -124,8 +127,8 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
     const finalPlaybackVolume = Math.min(1.0, Math.max(0, basePlaybackVolume * attenuationVolume));
 
     if (Platform.OS === 'android' && currentEngine === 'rntp') {
-      if (currentSoundCheck || multiplier !== 1.0 || isEQEnabledRef.current) {
-        await rntp.syncAndroidEqualizerSession();
+      if (currentSoundCheck || multiplier !== 1.0 || isEQEnabledRef.current || song?.customEqualizer) {
+        await rntp.syncAndroidEqualizerSession(song);
         if (requestId !== soundCheckRequestRef.current) return;
       }
       if (hasNativeMultiplier) {
@@ -286,17 +289,11 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
     (async () => {
       try {
         await initEqualizer(0);
-        const eqJson = await AsyncStorage.getItem('chordia_equalizer_settings');
-        if (eqJson) {
-          const parsed = JSON.parse(eqJson);
-          isEQEnabledRef.current = !!parsed.isEnabled;
-          iosEq.isIOSEQActiveRef.current = Platform.OS === 'ios' && !!parsed.isEnabled;
-          applyEqualizerSettings({
-            enabled: !!parsed.isEnabled,
-            preamp: parsed.preamp || 0,
-            gains: Array.isArray(parsed.bands) ? parsed.bands.map((b: any) => b.gain) : [],
-          }, false);
-        }
+        const baseEq = await getStoredEqualizerBaseSettings();
+        isEQEnabledRef.current = baseEq.enabled;
+        iosEq.isIOSEQActiveRef.current = Platform.OS === 'ios' && baseEq.enabled;
+        applyEqualizerSettings(baseEq, false);
+
         const volSetting = await getAppVolumeSetting();
         appVolumeSettingRef.current = volSetting;
         setAppVolumeMultiplierNative(volSetting.multiplier);
@@ -350,34 +347,21 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
     const targetSeconds = startPositionMs > 0 ? startPositionMs / 1000 : 0;
     const engineToUse = targetEngine || audioEngineRef.current;
 
-    let isEQEnabled = isEQEnabledRef.current;
-    let savedPreamp = 0;
-    let savedGains: number[] = [];
-    try {
-      const eqRaw = await AsyncStorage.getItem('chordia_equalizer_settings');
-      if (eqRaw) {
-        const parsed = JSON.parse(eqRaw);
-        isEQEnabled = !!parsed.isEnabled;
-        isEQEnabledRef.current = isEQEnabled;
-        savedPreamp = Number(parsed.preamp) || 0;
-        savedGains = Array.isArray(parsed.bands) ? parsed.bands.map((b: any) => Number(b.gain) || 0) : [];
-      }
-    } catch (e) {}
+    // ベース設定を読み込み、無効時はカスタムEQ無視、有効時は曲ごとのカスタムEQを優先適用
+    const baseEq = await getStoredEqualizerBaseSettings();
+    isEQEnabledRef.current = baseEq.enabled;
+    const effectiveEq = resolveEffectiveEqualizer(baseEq, song);
 
     const hasVolumeSetting = appVolumeSettingRef.current.multiplier !== 1.0;
 
-    if (Platform.OS === 'ios' && (isEQEnabled || soundCheckEnabledRef.current || hasVolumeSetting)) {
+    if (Platform.OS === 'ios' && (baseEq.enabled || soundCheckEnabledRef.current || hasVolumeSetting)) {
       expectedTrackUriRef.current = null;
       iosEq.isIOSEQActiveRef.current = true;
       expoAudio.clearExpoResources();
       await rntp.clearRNTPNotification();
 
       iosEq.setEngineMode(engineToUse);
-      applyEqualizerSettings({
-        enabled: isEQEnabled,
-        preamp: savedPreamp,
-        gains: savedGains,
-      }, false);
+      applyEqualizerSettings(effectiveEq, false);
 
       const success = iosEq.loadAndPlayIOS(song.localMusicUri, targetSeconds, shouldPlay);
       if (success) {
@@ -455,8 +439,8 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
               await TrackPlayer.play();
               setIsPlaying(true);
               if (Platform.OS === 'android') {
-                setTimeout(rntp.syncAndroidEqualizerSession, 250);
-                setTimeout(rntp.syncAndroidEqualizerSession, 800);
+                setTimeout(() => rntp.syncAndroidEqualizerSession(song), 250);
+                setTimeout(() => rntp.syncAndroidEqualizerSession(song), 800);
               }
               if (targetSeconds > 0) {
                 setTimeout(async () => {
@@ -489,6 +473,9 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
         }
         const isLoopOne = queueMgr.loopRef.current === 'ONE';
         await expoAudio.initExpoAudioPlayer(song, isLoopOne, targetSeconds > 0 ? false : shouldPlay, setIsPlaying);
+        if (Platform.OS === 'android') {
+          applyEqualizerSettings(effectiveEq, false);
+        }
         void applySoundCheckForSongRef.current(song);
 
         if (targetSeconds > 0) {
@@ -521,6 +508,46 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
 
   const loadAndPlayInternalRef = useRef(loadAndPlayInternal);
   loadAndPlayInternalRef.current = loadAndPlayInternal;
+
+  // 楽曲情報の編集保存（カスタムEQやISRC変更）を再生中の曲・キューへ即時反映
+  useEffect(() => {
+    const unsub = addSongLibraryUpdateListener((updatedSongs) => {
+      if (!Array.isArray(updatedSongs) || updatedSongs.length === 0) return;
+      const map = new Map<string, any>();
+      updatedSongs.forEach((s) => {
+        if (s?.localMusicUri) map.set(s.localMusicUri, s);
+      });
+
+      if (queueMgr.activeQueueRef.current?.length > 0) {
+        queueMgr.activeQueueRef.current = queueMgr.activeQueueRef.current.map((s) =>
+          s?.localMusicUri && map.has(s.localMusicUri) ? map.get(s.localMusicUri) : s
+        );
+      }
+      if (queueMgr.originalQueueRef.current?.length > 0) {
+        queueMgr.originalQueueRef.current = queueMgr.originalQueueRef.current.map((s) =>
+          s?.localMusicUri && map.has(s.localMusicUri) ? map.get(s.localMusicUri) : s
+        );
+      }
+
+      const cur = queueMgr.currentSongRef.current;
+      if (cur?.localMusicUri && map.has(cur.localMusicUri)) {
+        const updatedCur = map.get(cur.localMusicUri);
+        queueMgr.setCurrentSong(updatedCur);
+        queueMgr.currentSongRef.current = updatedCur;
+        if (!focusEngine.isFocusActiveRef.current) {
+          if (Platform.OS === 'ios') {
+            iosEq.setTrackISRC(updatedCur.isrc || null);
+          }
+          if (Platform.OS === 'android' && audioEngineRef.current === 'rntp') {
+            void rntp.syncAndroidEqualizerSession(updatedCur);
+          } else {
+            void applyEffectiveEqualizerForSong(updatedCur);
+          }
+        }
+      }
+    });
+    return () => unsub();
+  }, []);
 
   useEffect(() => {
     const unsub = addAppVolumeChangeListener((newSetting) => {
@@ -584,14 +611,18 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
       const current = queueMgr.currentSongRef.current;
       if (!current) return;
 
+      // 無効時はカスタムEQを無視してオフ、有効時は曲のカスタムEQを優先適用
+      const effective = resolveEffectiveEqualizer(payload, current);
+      applyEqualizerSettings(effective, false);
+
       if (Platform.OS === 'android') {
-        void rntp.syncAndroidEqualizerSession();
+        void rntp.syncAndroidEqualizerSession(current);
         return;
       }
 
       if (Platform.OS === 'ios') {
         const hasVolAdjustment = appVolumeSettingRef.current.multiplier !== 1.0;
-        const shouldBeIOSEQ = payload.enabled || soundCheckEnabledRef.current || hasVolumeSetting;
+        const shouldBeIOSEQ = payload.enabled || soundCheckEnabledRef.current || hasVolAdjustment;
         const needsEngineSwitch = (shouldBeIOSEQ !== iosEq.isIOSEQActiveRef.current);
 
         if (!needsEngineSwitch) {
@@ -659,7 +690,6 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
       return;
     }
 
-    // 切り替え前のエンジンリソースを確実に停止・クリーンアップする
     if (previousEngine === 'rntp') {
       await rntp.clearRNTPNotification();
     } else {
@@ -994,7 +1024,7 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
         setIsPlaying(true);
         await TrackPlayer.play();
         if (Platform.OS === 'android') {
-          setTimeout(rntp.syncAndroidEqualizerSession, 250);
+          setTimeout(() => rntp.syncAndroidEqualizerSession(queueMgr.currentSongRef.current), 250);
         }
         sync.sendNowPlayingUpdate();
       }
@@ -1095,8 +1125,8 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
         }
 
         if (Platform.OS === 'android') {
-          setTimeout(rntp.syncAndroidEqualizerSession, 250);
-          setTimeout(rntp.syncAndroidEqualizerSession, 800);
+          setTimeout(() => rntp.syncAndroidEqualizerSession(newSong), 250);
+          setTimeout(() => rntp.syncAndroidEqualizerSession(newSong), 800);
         }
 
         if (!sync.relayCooldownRef.current) {

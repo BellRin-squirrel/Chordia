@@ -9,6 +9,7 @@ import DeviceInfo from 'react-native-device-info';
 import { getPlaylistSongs } from '../utils/playlistEvaluator';
 import { LanguageCode, t } from '../utils/i18n';
 import { syncMusicAndPlaylistsToCloud } from '../utils/chordiaSync';
+import { normalizeCustomEqualizer, normalizeISRC } from '../utils/equalizer';
 
 const showNativeAlert = Alert.alert;
 
@@ -402,9 +403,6 @@ export const useSync = ({
         desktopTargets = allSongs;
       }
 
-      // ==============================================================
-      // ステップ 1: 過去のDesktop同期曲の削除 ＆ プレイリストスナップショット（超高速化版）
-      // ==============================================================
       setSyncProgress(t('sync_organizing_local', language));
       await yieldToUI();
 
@@ -463,7 +461,6 @@ export const useSync = ({
         }
       }
 
-      // ★ 削除処理の高速化: 個別awaitループから Promise.all による並列一括削除へ変更
       const deletionPromises = pastDesktopSongs.map(async (dSong) => {
         if (dSong.localMusicUri) {
           try { await FileSystem.deleteAsync(dSong.localMusicUri, { idempotent: true }); } catch (e) {}
@@ -479,9 +476,6 @@ export const useSync = ({
       await AsyncStorage.setItem('local_library', JSON.stringify(protectedLocalSongs));
       setLocalLibrary(protectedLocalSongs);
 
-      // ==============================================================
-      // ステップ 2: 重複検出 ＆ ポップアップ試聴比較
-      // ==============================================================
       const conflictMap = new Map<string, ConflictItem[]>();
 
       for (const lSong of protectedLocalSongs) {
@@ -599,9 +593,6 @@ export const useSync = ({
 
       if (didCancelRef.current) return;
 
-      // ==============================================================
-      // ステップ 3: 確定したDesktop楽曲のダウンロード
-      // ==============================================================
       const downloadedDesktopSongs: any[] = [];
 
       for (let i = 0; i < finalDesktopToDownload.length; i++) {
@@ -634,8 +625,27 @@ export const useSync = ({
           }
         }
 
+        // ISRC と カスタムイコライザを安全に取得（未取得や不正値でもエラーを出さず undefined 扱い）
+        let safeIsrc: string | undefined = undefined;
+        try {
+          safeIsrc = normalizeISRC(song?.isrc ?? song?.ISRC);
+        } catch (e) {
+          safeIsrc = undefined;
+        }
+
+        let safeCustomEq = undefined;
+        try {
+          safeCustomEq = normalizeCustomEqualizer(
+            song?.customEqualizer ?? song?.custom_equalizer ?? song?.equalizer
+          );
+        } catch (e) {
+          safeCustomEq = undefined;
+        }
+
         downloadedDesktopSongs.push({
           ...song,
+          isrc: safeIsrc,
+          customEqualizer: safeCustomEq,
           origin: 'desktop',
           localMusicUri: musicLocalUri,
           localImageUri: finalImgUri,
@@ -648,9 +658,6 @@ export const useSync = ({
       await AsyncStorage.setItem('local_library', JSON.stringify(finalLibrary));
       setLocalLibrary(finalLibrary);
 
-      // ==============================================================
-      // ステップ 4: プレイリストの復元と自動置換
-      // ==============================================================
       for (const snap of mobilePlaylistSnapshots) {
         const matchedNewSong = finalLibrary.find(s => 
           cleanStr(s.title) === cleanStr(snap.title) &&

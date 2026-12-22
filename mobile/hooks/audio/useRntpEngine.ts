@@ -7,8 +7,11 @@ import TrackPlayer, {
   AppKilledPlaybackBehavior,
   Event 
 } from 'react-native-track-player';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { initEqualizer, applyEqualizerSettings, setAppVolumeMultiplierNative } from '../../utils/equalizer';
+import {
+  initEqualizer,
+  applyEffectiveEqualizerForSong,
+  setAppVolumeMultiplierNative,
+} from '../../utils/equalizer';
 import { getAppVolumeSetting } from '../../utils/appVolume';
 import { isStatePlaying } from './types';
 
@@ -37,13 +40,19 @@ export const useRntpEngine = (handlers?: UseRntpEngineHandlers) => {
   const rntpState = usePlaybackState();
   const rntpProgress = useProgress(250);
   const isRNTPPlaying = isStatePlaying(rntpState);
+  const lastAndroidEqSongRef = useRef<any>(null);
 
   const handlersRef = useRef(handlers);
   useEffect(() => {
     handlersRef.current = handlers;
   }, [handlers]);
 
-  const syncAndroidEqualizerSession = async () => {
+  const syncAndroidEqualizerSession = async (targetSong?: any) => {
+    if (targetSong !== undefined) {
+      lastAndroidEqSongRef.current = targetSong;
+    }
+    const songForEq = targetSong !== undefined ? targetSong : lastAndroidEqSongRef.current;
+
     if (Platform.OS === 'android') {
       try {
         const TrackPlayerModule = NativeModules.TrackPlayerModule || NativeModules.TrackPlayer;
@@ -51,16 +60,7 @@ export const useRntpEngine = (handlers?: UseRntpEngineHandlers) => {
           const sid = await TrackPlayerModule.getAudioSessionId();
           if (sid && sid > 0) {
             await initEqualizer(sid);
-
-            const eqJson = await AsyncStorage.getItem('chordia_equalizer_settings');
-            if (eqJson) {
-              const parsed = JSON.parse(eqJson);
-              applyEqualizerSettings({
-                enabled: !!parsed.isEnabled,
-                preamp: parsed.preamp || 0,
-                gains: Array.isArray(parsed.bands) ? parsed.bands.map((b: any) => b.gain) : [],
-              }, false);
-            }
+            await applyEffectiveEqualizerForSong(songForEq);
 
             const volSetting = await getAppVolumeSetting();
             setAppVolumeMultiplierNative(volSetting.multiplier);

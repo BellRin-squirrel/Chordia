@@ -1,10 +1,11 @@
 import { useRef, useEffect } from 'react';
 import { Platform } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { EventEmitter } from 'expo-modules-core';
 import { createAudioPlaylist, setAudioModeAsync } from 'expo-audio';
 import {
-  applyEqualizerSettings,
+  addEqualizerChangeListener,
+  addSongLibraryUpdateListener,
+  applyEffectiveEqualizerForSong,
   getEqualizerDebugInfo,
   getFocusStateIOS,
   getNativeModule,
@@ -65,7 +66,44 @@ export const useFocusAudioEngine = ({
     onPlayStateChangeRef.current = onPlayStateChange;
   }, [onPlayStateChange]);
 
-  // iOS: ネイティブキューの自動曲送りイベントを受信して UI / 履歴を同期
+  const syncNativeAudioEffects = async (song?: any, baseOverride?: any) => {
+    try {
+      const effective = await applyEffectiveEqualizerForSong(song, baseOverride);
+      isEQEnabledRef.current = effective.enabled;
+      setAppVolumeMultiplierNative(appVolumeSettingRef.current.multiplier);
+    } catch (e) {}
+  };
+
+  // 作業中のイコライザ設定変更・楽曲メタデータ編集に追従
+  useEffect(() => {
+    const unsubEq = addEqualizerChangeListener((payload) => {
+      if (!isFocusActiveRef.current) return;
+      const curSong = focusQueueRef.current[focusCurrentIndexRef.current];
+      void syncNativeAudioEffects(curSong, payload);
+    });
+
+    const unsubSongs = addSongLibraryUpdateListener((updatedSongs) => {
+      if (!isFocusActiveRef.current || !Array.isArray(updatedSongs)) return;
+      const map = new Map<string, any>();
+      updatedSongs.forEach((s) => {
+        if (s?.localMusicUri) map.set(s.localMusicUri, s);
+      });
+      focusQueueRef.current = focusQueueRef.current.map((q) =>
+        q?.localMusicUri && map.has(q.localMusicUri) ? map.get(q.localMusicUri) : q
+      );
+      const curSong = focusQueueRef.current[focusCurrentIndexRef.current];
+      if (curSong) {
+        void syncNativeAudioEffects(curSong);
+      }
+    });
+
+    return () => {
+      unsubEq();
+      unsubSongs();
+    };
+  }, []);
+
+  // iOS: ネイティブキューの自動曲送りイベントを受信して UI / 履歴・カスタムEQを同期
   useEffect(() => {
     if (Platform.OS !== 'ios') return;
     const mod = getNativeModule();
@@ -89,7 +127,6 @@ export const useFocusAudioEngine = ({
           }
         }
 
-        // startFocusQueueIOS 開始直後に発火する初回イベントは重複記録を防ぐためスキップ
         const eventKey = `${idx}:${event.uri || matchedSong?.localMusicUri || ''}`;
         if (initialFocusTrackKeyToConsumeRef.current === eventKey) {
           initialFocusTrackKeyToConsumeRef.current = null;
@@ -99,6 +136,7 @@ export const useFocusAudioEngine = ({
 
         if (matchedSong) {
           focusCurrentIndexRef.current = idx;
+          void syncNativeAudioEffects(matchedSong);
           onTrackChangeRef.current(matchedSong, idx, queue, 'FOCUS_NATIVE_EVT');
           onPlayStateChangeRef.current(true);
         }
@@ -150,28 +188,6 @@ export const useFocusAudioEngine = ({
     } catch (e) {}
   };
 
-  const syncNativeAudioEffects = async () => {
-    try {
-      const eqRaw = await AsyncStorage.getItem('chordia_equalizer_settings');
-      if (eqRaw) {
-        const parsed = JSON.parse(eqRaw);
-        const enabled = !!parsed.isEnabled;
-        isEQEnabledRef.current = enabled;
-        applyEqualizerSettings(
-          {
-            enabled,
-            preamp: Number(parsed.preamp) || 0,
-            gains: Array.isArray(parsed.bands)
-              ? parsed.bands.map((b: any) => Number(b.gain) || 0)
-              : [],
-          },
-          false
-        );
-      }
-      setAppVolumeMultiplierNative(appVolumeSettingRef.current.multiplier);
-    } catch (e) {}
-  };
-
   const startExpoPlaylist = async (
     queue: any[],
     startIndex: number,
@@ -193,10 +209,10 @@ export const useFocusAudioEngine = ({
     if (Platform.OS === 'android') {
       await initEqualizer(0);
     }
-    await syncNativeAudioEffects();
 
     const safeStartIdx = Math.max(0, Math.min(startIndex, queue.length - 1));
     focusCurrentIndexRef.current = safeStartIdx;
+    await syncNativeAudioEffects(queue[safeStartIdx]);
 
     const sources = queue.map((s) => resolveExpoAudioSource(s.localMusicUri));
     const loopStr = loopMode === 'ONE' ? 'single' : loopMode === 'ALL' ? 'all' : 'none';
@@ -234,6 +250,7 @@ export const useFocusAudioEngine = ({
         focusCurrentIndexRef.current = idx;
         const song = focusQueueRef.current[idx];
         if (song) {
+          void syncNativeAudioEffects(song);
           onTrackChangeRef.current(song, idx, focusQueueRef.current, 'FOCUS_EXPO_EVT');
           void updateTrackSoundCheck(song);
         }
@@ -345,7 +362,7 @@ export const useFocusAudioEngine = ({
     focusQueueRef.current = queue;
     focusCurrentIndexRef.current = startIndex;
 
-    await syncNativeAudioEffects();
+    await syncNativeAudioEffects(queue[startIndex]);
 
     if (Platform.OS === 'ios') {
       const mod = getNativeModule();

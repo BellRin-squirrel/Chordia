@@ -550,4 +550,12 @@ export const en: Record<string, string> = {
   unpin_all_items: 'Unpin All',
   unpin_all_confirm_desc: 'Unpin all items in "{category}"?',
   unpin_all_btn: 'Unpin All',
+
+  custom_equalizer: 'Custom Equalizer',
+  custom_eq_none: 'None (Use Preset)',
+  custom_eq_custom: 'Custom',
+  custom_eq_select_title: 'Select Custom Equalizer',
+  custom_eq_adjust_toggle: 'Fine-tune Frequencies',
+  custom_eq_clear_btn: 'Clear Custom EQ',
+  equalizer_priority_note: 'Note: When the equalizer is disabled, no equalizer is applied even if a song has a custom equalizer.\nWhen enabled, songs with a custom equalizer will prioritize it, while other songs use the preset or settings selected here.',
 };
