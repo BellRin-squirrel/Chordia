@@ -154,7 +154,8 @@ public class ChordiaEqualizerModule: Module {
       self.currentTrackAlbum = album
       self.currentArtworkUri = artworkUri
       self.currentDuration = duration
-      self.updateNowPlayingInfoCenter(duration: duration, position: position, isPlaying: isPlaying)
+      let audiblePos = isPlaying ? self.getAudiblePosition(fromRawSeconds: position) : position
+      self.updateNowPlayingInfoCenter(duration: duration, position: audiblePos, isPlaying: isPlaying)
       self.updateRemoteCommandsState()
     }
 
@@ -322,6 +323,14 @@ public class ChordiaEqualizerModule: Module {
         "lastError": self.lastErrorMessage
       ]
     }
+  }
+
+  // ★ Bluetooth (AirPods等) やスピーカーの出力遅延を考慮した「実際に耳に届いている音の再生位置」を算出
+  private func getAudiblePosition(fromRawSeconds rawSeconds: Double? = nil) -> Double {
+    let raw = rawSeconds ?? getCurrentPosition()
+    let session = AVAudioSession.sharedInstance()
+    let latency = session.outputLatency + session.ioBufferDuration
+    return max(0.0, raw - latency)
   }
 
   private func makeAlarmBeepBuffer() -> AVAudioPCMBuffer? {
@@ -777,7 +786,6 @@ public class ChordiaEqualizerModule: Module {
         }
       }
 
-      // ★ Music Haptics / iOSシステムサービスへ正確な再生状態を同期
       MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
       MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
@@ -794,10 +802,9 @@ public class ChordiaEqualizerModule: Module {
     }
     DispatchQueue.main.async {
       if self.isFocusModeActive || !self.isNativePlayerActive { return }
-      // ★ 一時停止した瞬間に Music Haptics の振動がピタッと止まるよう playbackState を同期
       MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
       if var info = MPNowPlayingInfoCenter.default().nowPlayingInfo {
-        info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = self.getCurrentPosition()
+        info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = isPlaying ? self.getAudiblePosition() : self.getCurrentPosition()
         info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? 1.0 : 0.0
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
       }
@@ -816,7 +823,8 @@ public class ChordiaEqualizerModule: Module {
     DispatchQueue.main.async {
       if self.isFocusModeActive || !self.isNativePlayerActive { return }
       if var info = MPNowPlayingInfoCenter.default().nowPlayingInfo {
-        info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = seconds
+        let audiblePos = self.isNodePlaying ? self.getAudiblePosition(fromRawSeconds: seconds) : seconds
+        info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = audiblePos
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
       }
     }
@@ -839,7 +847,8 @@ public class ChordiaEqualizerModule: Module {
       return
     }
     let dur = self.fileSampleRate > 0 ? Double(self.fileTotalFrames) / self.fileSampleRate : self.currentDuration
-    updateNowPlayingInfoCenter(duration: dur, position: getCurrentPosition(), isPlaying: isNodePlaying)
+    let audiblePos = isNodePlaying ? getAudiblePosition() : getCurrentPosition()
+    updateNowPlayingInfoCenter(duration: dur, position: audiblePos, isPlaying: isNodePlaying)
   }
 
   private func updateEqualizerHardware() {
@@ -1067,7 +1076,7 @@ public class ChordiaEqualizerModule: Module {
         self.isNodePlaying = true
 
         let expectedToken = self.currentScheduleToken
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
           guard let self = self,
                 self.isNativePlayerActive,
                 self.isNodePlaying,
@@ -1082,15 +1091,18 @@ public class ChordiaEqualizerModule: Module {
               self.playerNode.play()
             }
           }
+          if !self.isFocusModeActive {
+            self.refreshNowPlayingInfo()
+          }
         }
       } else {
         playerNode.pause()
         self.isNodePlaying = false
+        if !isFocusModeActive {
+          refreshNowPlayingInfo()
+        }
       }
 
-      if !isFocusModeActive {
-        refreshNowPlayingInfo()
-      }
       self.lastErrorMessage = "None (Playing successfully: \(url.lastPathComponent), rate=\(fileFormat.sampleRate), ch=\(fileFormat.channelCount))"
       return true
     } catch let err as NSError {
