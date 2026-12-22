@@ -143,7 +143,6 @@ public class ChordiaEqualizerModule: Module {
         }
         self.refreshNowPlayingInfo()
       } else {
-        // RNTP / ExpoAudio (JSエンジン) 側での再生切り替え時にセッションカテゴリのみ同期
         self.applyAudioSessionCategory(activate: false, forceExclusive: false)
       }
     }
@@ -340,7 +339,6 @@ public class ChordiaEqualizerModule: Module {
     let left = channels[0]
     let right = channels[1]
 
-    // 目覚まし時計風の電子音「ピピピピ、ピピピピ」
     let beepDuration = 0.065
     let beepStarts: [Double] = [
       0.00, 0.11, 0.22, 0.33,
@@ -676,6 +674,7 @@ public class ChordiaEqualizerModule: Module {
     commandCenter.skipBackwardCommand.isEnabled = false
     commandCenter.stopCommand.isEnabled = false
     DispatchQueue.main.async {
+      MPNowPlayingInfoCenter.default().playbackState = .stopped
       MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
   }
@@ -709,15 +708,18 @@ public class ChordiaEqualizerModule: Module {
 
     DispatchQueue.main.async {
       if self.isFocusModeActive || !self.isNativePlayerActive {
+        MPNowPlayingInfoCenter.default().playbackState = .stopped
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         return
       }
       guard self.engineMode == "rntp" else {
+        MPNowPlayingInfoCenter.default().playbackState = .stopped
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         return
       }
 
       guard (!self.currentTrackTitle.isEmpty || self.currentAudioFile != nil) else {
+        MPNowPlayingInfoCenter.default().playbackState = .stopped
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         return
       }
@@ -775,6 +777,8 @@ public class ChordiaEqualizerModule: Module {
         }
       }
 
+      // ★ Music Haptics / iOSシステムサービスへ正確な再生状態を同期
+      MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
       MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
   }
@@ -783,12 +787,15 @@ public class ChordiaEqualizerModule: Module {
     guard isNativePlayerActive, !isFocusModeActive, engineMode == "rntp" else { return }
     guard (!self.currentTrackTitle.isEmpty || self.currentAudioFile != nil) else {
       DispatchQueue.main.async {
+        MPNowPlayingInfoCenter.default().playbackState = .stopped
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
       }
       return
     }
     DispatchQueue.main.async {
       if self.isFocusModeActive || !self.isNativePlayerActive { return }
+      // ★ 一時停止した瞬間に Music Haptics の振動がピタッと止まるよう playbackState を同期
+      MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
       if var info = MPNowPlayingInfoCenter.default().nowPlayingInfo {
         info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = self.getCurrentPosition()
         info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? 1.0 : 0.0
@@ -801,6 +808,7 @@ public class ChordiaEqualizerModule: Module {
     guard isNativePlayerActive, !isFocusModeActive, engineMode == "rntp" else { return }
     guard (!self.currentTrackTitle.isEmpty || self.currentAudioFile != nil) else {
       DispatchQueue.main.async {
+        MPNowPlayingInfoCenter.default().playbackState = .stopped
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
       }
       return
@@ -817,6 +825,7 @@ public class ChordiaEqualizerModule: Module {
   private func refreshNowPlayingInfo() {
     if isFocusModeActive {
       DispatchQueue.main.async {
+        MPNowPlayingInfoCenter.default().playbackState = .stopped
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
       }
       return
@@ -824,6 +833,7 @@ public class ChordiaEqualizerModule: Module {
     guard isNativePlayerActive else { return }
     guard (!self.currentTrackTitle.isEmpty || self.currentAudioFile != nil) else {
       DispatchQueue.main.async {
+        MPNowPlayingInfoCenter.default().playbackState = .stopped
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
       }
       return

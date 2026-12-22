@@ -353,6 +353,7 @@ export const InfoEqualizerView = ({
               trackColor={{ false: "#767577", true: themeColor }}
             />
           </View>
+          {/* イコライザ有効・無効時の優先ルール説明表示 */}
           <View style={{ marginTop: 12, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: dynamicStyles.border }}>
             <Text style={{ color: dynamicStyles.subText, fontSize: 12, lineHeight: 18 }}>
               {t('equalizer_priority_note', language)}
