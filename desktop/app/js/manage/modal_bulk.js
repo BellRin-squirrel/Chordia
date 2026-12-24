@@ -5,6 +5,13 @@
 
     window.BulkEditController = {
         commonLyric: "",
+        commonCustomEq: null,
+        bulkEqState: {
+            name: "Flat",
+            preamp: 0,
+            gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            selectedAssetLabel: "Flat"
+        },
 
         init: function() {
             const btnBulkEdit = document.getElementById('btnBulkEdit');
@@ -40,6 +47,15 @@
 
             if (bulkLyricRadioKeep) bulkLyricRadioKeep.addEventListener('change', handleLyricModeChange);
             if (bulkLyricRadioOverwrite) bulkLyricRadioOverwrite.addEventListener('change', handleLyricModeChange);
+
+            document.querySelectorAll('input[name="bulkEqMode"]').forEach(radio => {
+                radio.addEventListener('change', () => {
+                    const mode = document.querySelector('input[name="bulkEqMode"]:checked').value;
+                    this.toggleEqControls(mode);
+                });
+            });
+
+            this.initBulkEqControls();
 
             const bulkEditArtMiniTabs = document.querySelectorAll('#bulkEditArtTabsMini .art-mini-tab-btn');
             bulkEditArtMiniTabs.forEach(btn => {
@@ -148,6 +164,199 @@
             };
         },
 
+        initBulkEqControls: function() {
+            const shared = window.ManageEqShared;
+            if (!shared) return;
+
+            const grid = document.getElementById('bulkEqBandsGrid');
+            if (grid) {
+                grid.innerHTML = '';
+                shared.EQ_FREQS.forEach((_, idx) => {
+                    const row = document.createElement('div');
+                    row.className = 'eq-band-row';
+                    row.innerHTML = `
+                        <span class="eq-band-label">${shared.EQ_FREQ_LABELS[idx]}</span>
+                        <div class="eq-slider-horizontal-wrap">
+                            <input type="range" class="eq-slider-horizontal" id="bulkEqSlider_${idx}" min="-12" max="12" step="0.5" value="0">
+                        </div>
+                        <span class="eq-val-badge" id="bulkEqGainVal_${idx}">0.0 dB</span>
+                    `;
+                    grid.appendChild(row);
+                });
+            }
+
+            const nameInput = document.getElementById('bulkEqNameInput');
+            if (nameInput) {
+                nameInput.addEventListener('input', (e) => {
+                    this.bulkEqState.name = e.target.value;
+                });
+            }
+
+            const preampSlider = document.getElementById('bulkEqPreampSlider');
+            if (preampSlider) {
+                preampSlider.addEventListener('input', (e) => {
+                    this.bulkEqState.preamp = parseFloat(e.target.value) || 0;
+                    this.markBulkEqManualEdit();
+                    this.updateBulkEqUI();
+                });
+            }
+
+            shared.EQ_FREQS.forEach((_, idx) => {
+                const slider = document.getElementById(`bulkEqSlider_${idx}`);
+                if (slider) {
+                    slider.addEventListener('input', (e) => {
+                        this.bulkEqState.gains[idx] = parseFloat(e.target.value) || 0;
+                        this.markBulkEqManualEdit();
+                        this.updateBulkEqUI();
+                    });
+                }
+            });
+
+            const trigger = document.getElementById('bulkEqAssetTrigger');
+            const dropdown = document.getElementById('bulkEqAssetDropdown');
+            if (trigger && dropdown) {
+                trigger.onclick = (e) => {
+                    e.stopPropagation();
+                    dropdown.classList.toggle('show');
+                };
+                document.addEventListener('click', (e) => {
+                    if (!e.target.closest('#bulkEqAssetWrapper')) {
+                        dropdown.classList.remove('show');
+                    }
+                });
+            }
+        },
+
+        markBulkEqManualEdit: function() {
+            const shared = window.ManageEqShared;
+            if (!shared) return;
+            const customAssets = shared.getCustomAssets();
+            const currentName = (this.bulkEqState.name || "").trim();
+            const isPresetName = shared.EQ_PRESETS.some(p => p.name === currentName) || Boolean(customAssets[currentName]);
+            if (isPresetName) {
+                this.bulkEqState.name = "Custom";
+            }
+            this.bulkEqState.selectedAssetLabel = window.i18n ? window.i18n.t('Settings.eq_editing') : "Custom (編集中)";
+            this.rebuildBulkEqAssetDropdown();
+        },
+
+        applyPresetToBulkEq: function(name, preamp, gains) {
+            this.bulkEqState.name = name;
+            this.bulkEqState.preamp = Number(preamp) || 0;
+            this.bulkEqState.gains = gains.map(g => Number(g) || 0);
+            this.bulkEqState.selectedAssetLabel = name;
+            this.rebuildBulkEqAssetDropdown();
+            this.updateBulkEqUI();
+        },
+
+        rebuildBulkEqAssetDropdown: function() {
+            const shared = window.ManageEqShared;
+            const dropdown = document.getElementById('bulkEqAssetDropdown');
+            const displayVal = document.getElementById('bulkEqAssetValue');
+            if (!shared || !dropdown) return;
+
+            dropdown.innerHTML = '';
+            const customAssets = shared.getCustomAssets();
+
+            const presetHeader = document.createElement('div');
+            presetHeader.className = 'custom-group-header';
+            presetHeader.textContent = window.i18n ? window.i18n.t('Settings.eq_group_preset') : 'プリセット';
+            dropdown.appendChild(presetHeader);
+
+            shared.EQ_PRESETS.forEach(p => {
+                const item = document.createElement('div');
+                const isActive = (this.bulkEqState.selectedAssetLabel === p.name);
+                item.className = 'custom-option' + (isActive ? ' active' : '');
+                item.innerHTML = `
+                    <svg class="custom-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                        <path d="M4.5 12.75l6 6 9-13.5" />
+                    </svg>
+                    <span>${u.escapeHtml(p.name)}</span>
+                `;
+                item.onclick = (e) => {
+                    e.stopPropagation();
+                    dropdown.classList.remove('show');
+                    this.applyPresetToBulkEq(p.name, p.preamp, p.gains);
+                };
+                dropdown.appendChild(item);
+            });
+
+            const customNames = Object.keys(customAssets);
+            if (customNames.length > 0) {
+                const customHeader = document.createElement('div');
+                customHeader.className = 'custom-group-header';
+                customHeader.textContent = window.i18n ? window.i18n.t('Settings.eq_group_custom') : 'カスタムアセット';
+                dropdown.appendChild(customHeader);
+
+                customNames.forEach(assetName => {
+                    const data = customAssets[assetName];
+                    const item = document.createElement('div');
+                    const isActive = (this.bulkEqState.selectedAssetLabel === assetName);
+                    item.className = 'custom-option' + (isActive ? ' active' : '');
+                    item.innerHTML = `
+                        <svg class="custom-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                            <path d="M4.5 12.75l6 6 9-13.5" />
+                        </svg>
+                        <span>${u.escapeHtml(assetName)}</span>
+                    `;
+                    item.onclick = (e) => {
+                        e.stopPropagation();
+                        dropdown.classList.remove('show');
+                        if (data && Array.isArray(data.gains) && data.gains.length === 10) {
+                            this.applyPresetToBulkEq(assetName, data.preamp, data.gains);
+                        }
+                    };
+                    dropdown.appendChild(item);
+                });
+            }
+
+            if (displayVal) {
+                displayVal.textContent = this.bulkEqState.selectedAssetLabel || "Custom";
+            }
+        },
+
+        updateBulkEqUI: function() {
+            const shared = window.ManageEqShared;
+            if (!shared) return;
+
+            const nameInput = document.getElementById('bulkEqNameInput');
+            const preampSlider = document.getElementById('bulkEqPreampSlider');
+            const preampBadge = document.getElementById('bulkEqPreampValue');
+
+            if (nameInput && nameInput.value !== this.bulkEqState.name) {
+                nameInput.value = this.bulkEqState.name || "";
+            }
+
+            const pVal = Number(this.bulkEqState.preamp) || 0;
+            if (preampSlider) preampSlider.value = pVal;
+            if (preampBadge) {
+                const sign = pVal > 0 ? '+' : '';
+                preampBadge.textContent = `${sign}${pVal.toFixed(1)} dB`;
+            }
+
+            shared.EQ_FREQS.forEach((_, idx) => {
+                const slider = document.getElementById(`bulkEqSlider_${idx}`);
+                const badge = document.getElementById(`bulkEqGainVal_${idx}`);
+                const gVal = Number(this.bulkEqState.gains[idx]) || 0;
+                if (slider) slider.value = gVal;
+                if (badge) {
+                    const sign = gVal > 0 ? '+' : '';
+                    badge.textContent = `${sign}${gVal.toFixed(1)} dB`;
+                }
+            });
+        },
+
+        toggleEqControls: function(mode) {
+            const controlsArea = document.getElementById('bulkEqControlsArea');
+            if (!controlsArea) return;
+
+            if (mode === 'overwrite') {
+                controlsArea.classList.remove('disabled');
+            } else {
+                controlsArea.classList.add('disabled');
+            }
+        },
+
         toggleArtControls: function(mode) {
             const tabsContainer = document.getElementById('bulkEditArtTabsMini');
             const localContent = document.getElementById('bulk-edit-art-mini-local');
@@ -238,6 +447,7 @@
             });
 
             this.commonLyric = commonValues.lyric || "";
+            this.commonCustomEq = commonValues.customEqualizer;
 
             const radioKeep = document.querySelector('input[name="bulkArtMode"][value="keep"]');
             if (radioKeep) radioKeep.checked = true;
@@ -247,6 +457,24 @@
             const radioLyricKeep = document.querySelector('input[name="bulkLyricMode"][value="keep"]');
             if (radioLyricKeep) radioLyricKeep.checked = true;
             this.toggleLyricControls("keep");
+
+            if (this.commonCustomEq && typeof this.commonCustomEq === 'object' && Array.isArray(this.commonCustomEq.gains) && this.commonCustomEq.gains.length === 10) {
+                this.bulkEqState.name = this.commonCustomEq.name || "";
+                this.bulkEqState.preamp = Number(this.commonCustomEq.preamp) || 0;
+                this.bulkEqState.gains = this.commonCustomEq.gains.map(g => Number(g) || 0);
+                this.bulkEqState.selectedAssetLabel = this.commonCustomEq.name || (window.i18n ? window.i18n.t('Settings.eq_editing') : "Custom");
+            } else {
+                this.bulkEqState.name = "Flat";
+                this.bulkEqState.preamp = 0;
+                this.bulkEqState.gains = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+                this.bulkEqState.selectedAssetLabel = "Flat";
+            }
+            this.rebuildBulkEqAssetDropdown();
+            this.updateBulkEqUI();
+
+            const radioEqKeep = document.querySelector('input[name="bulkEqMode"][value="keep"]');
+            if (radioEqKeep) radioEqKeep.checked = true;
+            this.toggleEqControls("keep");
         },
 
         showError: function(msg) {
@@ -264,15 +492,29 @@
         execute: async function() {
             const updates = {};
             const keepTagText = window.i18n ? window.i18n.t('Manage.label_keep') : "< 維持 >";
+            let validationError = null;
             
             document.querySelectorAll('#bulkFormContainer .bulk-input').forEach(input => {
+                const key = input.dataset.key;
                 const val = input.value;
                 if (val === keepTagText || val === "< 維持 >" || val === "< Keep >") {
-                    updates[input.dataset.key] = "< 維持 >";
+                    updates[key] = "< 維持 >";
+                } else if (key === 'isrc') {
+                    const cleanIsrc = val.trim().replace(/-/g, '').toUpperCase();
+                    if (cleanIsrc !== '' && !/^[A-Z0-9]{12}$/.test(cleanIsrc)) {
+                        validationError = window.i18n ? window.i18n.t('Manage.msg_invalid_isrc') : "ISRCは12桁の英数字で入力してください（空欄で削除）";
+                    } else {
+                        updates[key] = cleanIsrc;
+                    }
                 } else {
-                    updates[input.dataset.key] = val;
+                    updates[key] = val;
                 }
             });
+
+            if (validationError) {
+                u.showToast(validationError, true);
+                return;
+            }
             
             const lyricMode = document.querySelector('input[name="bulkLyricMode"]:checked').value;
             if (lyricMode === "overwrite") {
@@ -293,6 +535,24 @@
                 updates['artworkBase64'] = "< 維持 >";
             }
 
+            const eqModeRadio = document.querySelector('input[name="bulkEqMode"]:checked');
+            const eqMode = eqModeRadio ? eqModeRadio.value : 'keep';
+            if (eqMode === 'clear') {
+                updates['customEqualizer'] = null;
+            } else if (eqMode === 'overwrite') {
+                const cleanEqName = (this.bulkEqState.name || "").trim();
+                const eqObj = {
+                    preamp: Number(this.bulkEqState.preamp) || 0,
+                    gains: this.bulkEqState.gains.map(g => Number(g) || 0)
+                };
+                if (cleanEqName) {
+                    eqObj.name = cleanEqName;
+                }
+                updates['customEqualizer'] = eqObj;
+            } else {
+                updates['customEqualizer'] = "< 維持 >";
+            }
+
             document.getElementById('bulkEditModal').classList.remove('show');
             
             const btn = document.getElementById('btnExecBulkEdit');
@@ -301,11 +561,19 @@
             btn.textContent = window.i18n ? window.i18n.t('Common.loading') : "適用中...";
             
             try {
+                const selectedFilenames = Array.from(s.selectedIds);
                 const res = await invoke("update_multiple_songs", { 
-                    filenames: Array.from(s.selectedIds), 
+                    filenames: selectedFilenames, 
                     updates: updates 
                 });
                 if (res.success) {
+                    if (eqMode === 'clear' || eqMode === 'overwrite') {
+                        localStorage.setItem('chordia_song_eq_update', JSON.stringify({
+                            ts: Date.now(),
+                            filenames: selectedFilenames,
+                            customEqualizer: eqMode === 'clear' ? null : updates['customEqualizer']
+                        }));
+                    }
                     u.showToast(window.i18n ? window.i18n.t('Manage.msg_bulk_updated', { count: res.count }) : `${res.count}曲を一括更新しました`, false);
                     window.TableController.loadTableData();
                 }

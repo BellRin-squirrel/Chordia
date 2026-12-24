@@ -8,7 +8,12 @@ use tauri::{AppHandle, State};
 use id3::TagLike;
 
 use crate::AppState;
-use crate::core::utils::{get_base_dir, ensure_dir_writable, join_rel_path, normalize_rel_path, get_asset_url, force_save_as_png, save_db, get_duration_str, update_mp3_tags_from_song_map, safe_write_file};
+use crate::core::utils::{
+    get_base_dir, ensure_dir_writable, join_rel_path, normalize_rel_path,
+    get_asset_url, force_save_as_png, save_db, get_duration_str,
+    update_mp3_tags_from_song_map, safe_write_file,
+    normalize_isrc, sanitize_custom_equalizer,
+};
 use crate::cloud_sync::trigger_background_sync;
 
 enum ZipSource {
@@ -91,7 +96,23 @@ pub fn execute_final_list_import(app: AppHandle, import_data_list: Vec<serde_jso
     ensure_dir_writable(&join_rel_path(&base, "library/images")).map_err(|e| format!("imagesフォルダの作成に失敗しました: {}", e))?;
 
     for mut item in import_data_list {
-        item.remove("status"); 
+        item.remove("status");
+
+        if let Some(isrc_raw) = item.get("isrc").and_then(|v| v.as_str()) {
+            let clean_isrc = normalize_isrc(isrc_raw);
+            if clean_isrc.is_empty() {
+                item.remove("isrc");
+            } else {
+                item.insert("isrc".to_string(), Value::String(clean_isrc));
+            }
+        }
+
+        if let Some(eq_val) = item.get("customEqualizer").cloned() {
+            match sanitize_custom_equalizer(Some(&eq_val)) {
+                Some(clean_eq) => { item.insert("customEqualizer".to_string(), clean_eq); }
+                None => { item.remove("customEqualizer"); }
+            }
+        }
         
         let rel_music_path = item.get("musicFilename").and_then(|v| v.as_str()).unwrap_or("").to_string();
         if !rel_music_path.is_empty() {
@@ -236,6 +257,7 @@ pub fn scan_zip_import(
                 let mut bpm = String::new();
                 let mut composer = String::new();
                 let mut comment = String::new();
+                let mut isrc = String::new();
                 let mut lyric = String::new();
                 let mut artwork_base64 = String::new();
                 
@@ -258,6 +280,12 @@ pub fn scan_zip_import(
                     if let Some(frame) = tag.get("TCOM") {
                         if let Some(text) = frame.content().text() {
                             composer = text.to_string();
+                        }
+                    }
+
+                    if let Some(frame) = tag.get("TSRC") {
+                        if let Some(text) = frame.content().text() {
+                            isrc = normalize_isrc(text);
                         }
                     }
 
@@ -299,6 +327,7 @@ pub fn scan_zip_import(
                     "bpm": bpm,
                     "composer": composer,
                     "comment": comment,
+                    "isrc": isrc,
                     "lyric": lyric,
                     "artworkBase64": artwork_base64,
                     "status": "スキャン完了"
@@ -331,6 +360,22 @@ pub fn execute_zip_import(
     for mut item in import_data_list {
         let rel_path = item.get("relPath").and_then(|v| v.as_str()).unwrap_or("").to_string();
         if rel_path.is_empty() { continue; }
+
+        if let Some(isrc_raw) = item.get("isrc").and_then(|v| v.as_str()) {
+            let clean_isrc = normalize_isrc(isrc_raw);
+            if clean_isrc.is_empty() {
+                item.remove("isrc");
+            } else {
+                item.insert("isrc".to_string(), Value::String(clean_isrc));
+            }
+        }
+
+        if let Some(eq_val) = item.get("customEqualizer").cloned() {
+            match sanitize_custom_equalizer(Some(&eq_val)) {
+                Some(clean_eq) => { item.insert("customEqualizer".to_string(), clean_eq); }
+                None => { item.remove("customEqualizer"); }
+            }
+        }
         
         let mut found_file = None;
         for i in 0..archive.len() {

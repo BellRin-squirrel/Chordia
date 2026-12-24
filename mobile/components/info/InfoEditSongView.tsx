@@ -1,12 +1,37 @@
 import React from 'react';
 import {
-  View, Text, ScrollView, TouchableOpacity, TextInput,
-  Image, KeyboardAvoidingView, Platform,
+  View, Text, ScrollView, TouchableOpacity,
+  Image, KeyboardAvoidingView, Platform, StyleSheet,
 } from 'react-native';
+import { isLiquidGlassAvailable } from 'expo-glass-effect';
+import {
+  Button as SwiftUIButton,
+  Host as SwiftUIHost,
+} from '@expo/ui/swift-ui';
+import {
+  buttonBorderShape,
+  buttonStyle,
+  controlSize,
+  foregroundStyle,
+  frame,
+} from '@expo/ui/swift-ui/modifiers';
 import { t } from '../../utils/i18n';
+import { GlassTextInput } from '../ui/GlassTextInput';
 import { SongCustomEqSection } from './SongCustomEqSection';
 
 const DEFAULT_ICON = require('../../assets/images/icon.png');
+
+const toSwiftUIColor = (color: string) => {
+  if (!color) return '#007AFF';
+  const rgbMatch = color.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (rgbMatch) {
+    const hex = [rgbMatch[1], rgbMatch[2], rgbMatch[3]]
+      .map((n) => Math.max(0, Math.min(255, parseInt(n, 10))).toString(16).padStart(2, '0'))
+      .join('');
+    return `#${hex}`;
+  }
+  return color;
+};
 
 export const InfoEditSongView = ({
   dynamicStyles, themeColor, textColor, isDark, safePadding,
@@ -23,8 +48,24 @@ export const InfoEditSongView = ({
   const keepStr = t('keep_label', language);
   const screenBg = dynamicStyles.screenBg || dynamicStyles.bg;
   const resolvedIsDark = isDark !== undefined ? isDark : dynamicStyles.bg === '#000000';
+  const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
+  const swiftUIColor = toSwiftUIColor(themeColor);
 
-  const saveHeaderBtn = (
+  // 右上の保存ボタン（iOS は Liquid Glass ネイティブカプセルボタン）
+  const saveHeaderBtn = Platform.OS === 'ios' ? (
+    <SwiftUIHost matchContents colorScheme={resolvedIsDark ? 'dark' : 'light'}>
+      <SwiftUIButton
+        label={t('save', language)}
+        onPress={saveEditedSongs}
+        modifiers={[
+          buttonStyle(useLiquidGlass ? 'glass' : 'bordered'),
+          buttonBorderShape('capsule'),
+          controlSize('large'),
+          foregroundStyle(swiftUIColor),
+        ]}
+      />
+    </SwiftUIHost>
+  ) : (
     <TouchableOpacity
       onPress={saveEditedSongs}
       style={{
@@ -39,6 +80,14 @@ export const InfoEditSongView = ({
       </Text>
     </TouchableOpacity>
   );
+
+  const inputContainerStyle = {
+    height: 48,
+    borderRadius: 14,
+    borderWidth: useLiquidGlass ? 0 : 1,
+    borderColor: dynamicStyles.border,
+    overflow: 'hidden' as const,
+  };
 
   return (
     <KeyboardAvoidingView
@@ -65,16 +114,20 @@ export const InfoEditSongView = ({
         </View>
 
         <View style={{ gap: 15 }}>
+          {/* 曲名 */}
           <View>
             <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: 'bold', marginBottom: 6, marginLeft: 4 }}>
               {t('song_title', language)}
             </Text>
-            <TextInput
-              style={{
-                height: 48, borderRadius: 14, paddingHorizontal: 14,
-                backgroundColor: dynamicStyles.card,
+            <GlassTextInput
+              isDark={resolvedIsDark}
+              backgroundColor={dynamicStyles.card}
+              containerStyle={inputContainerStyle}
+              inputStyle={{
                 color: editTitle === keepStr ? dynamicStyles.subText : dynamicStyles.text,
-                fontSize: 15, fontWeight: '600', borderWidth: 1, borderColor: dynamicStyles.border,
+                fontSize: 15,
+                fontWeight: '600',
+                paddingHorizontal: 14,
               }}
               value={editTitle}
               onChangeText={setEditTitle}
@@ -83,16 +136,19 @@ export const InfoEditSongView = ({
             />
           </View>
 
+          {/* アーティスト */}
           <View>
             <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: 'bold', marginBottom: 6, marginLeft: 4 }}>
               {t('artist', language)}
             </Text>
-            <TextInput
-              style={{
-                height: 48, borderRadius: 14, paddingHorizontal: 14,
-                backgroundColor: dynamicStyles.card,
+            <GlassTextInput
+              isDark={resolvedIsDark}
+              backgroundColor={dynamicStyles.card}
+              containerStyle={inputContainerStyle}
+              inputStyle={{
                 color: editArtist === keepStr ? dynamicStyles.subText : dynamicStyles.text,
-                fontSize: 15, borderWidth: 1, borderColor: dynamicStyles.border,
+                fontSize: 15,
+                paddingHorizontal: 14,
               }}
               value={editArtist}
               onChangeText={setEditArtist}
@@ -101,16 +157,19 @@ export const InfoEditSongView = ({
             />
           </View>
 
+          {/* アルバム */}
           <View>
             <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: 'bold', marginBottom: 6, marginLeft: 4 }}>
               {t('album', language)}
             </Text>
-            <TextInput
-              style={{
-                height: 48, borderRadius: 14, paddingHorizontal: 14,
-                backgroundColor: dynamicStyles.card,
+            <GlassTextInput
+              isDark={resolvedIsDark}
+              backgroundColor={dynamicStyles.card}
+              containerStyle={inputContainerStyle}
+              inputStyle={{
                 color: editAlbum === keepStr ? dynamicStyles.subText : dynamicStyles.text,
-                fontSize: 15, borderWidth: 1, borderColor: dynamicStyles.border,
+                fontSize: 15,
+                paddingHorizontal: 14,
               }}
               value={editAlbum}
               onChangeText={setEditAlbum}
@@ -119,17 +178,20 @@ export const InfoEditSongView = ({
             />
           </View>
 
+          {/* トラック / ディスク / リリース年 */}
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <View style={{ flex: 1 }}>
               <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: 'bold', marginBottom: 6, marginLeft: 4 }}>
                 {t('track_number', language)}
               </Text>
-              <TextInput
-                style={{
-                  height: 48, borderRadius: 14, paddingHorizontal: 14,
-                  backgroundColor: dynamicStyles.card,
+              <GlassTextInput
+                isDark={resolvedIsDark}
+                backgroundColor={dynamicStyles.card}
+                containerStyle={inputContainerStyle}
+                inputStyle={{
                   color: editTrack === keepStr ? dynamicStyles.subText : dynamicStyles.text,
-                  fontSize: 15, borderWidth: 1, borderColor: dynamicStyles.border,
+                  fontSize: 15,
+                  paddingHorizontal: 14,
                 }}
                 value={editTrack}
                 onChangeText={setEditTrack}
@@ -142,12 +204,14 @@ export const InfoEditSongView = ({
               <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: 'bold', marginBottom: 6, marginLeft: 4 }}>
                 {t('disc_number', language)}
               </Text>
-              <TextInput
-                style={{
-                  height: 48, borderRadius: 14, paddingHorizontal: 14,
-                  backgroundColor: dynamicStyles.card,
+              <GlassTextInput
+                isDark={resolvedIsDark}
+                backgroundColor={dynamicStyles.card}
+                containerStyle={inputContainerStyle}
+                inputStyle={{
                   color: editDisc === keepStr ? dynamicStyles.subText : dynamicStyles.text,
-                  fontSize: 15, borderWidth: 1, borderColor: dynamicStyles.border,
+                  fontSize: 15,
+                  paddingHorizontal: 14,
                 }}
                 value={editDisc}
                 onChangeText={setEditDisc}
@@ -160,12 +224,14 @@ export const InfoEditSongView = ({
               <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: 'bold', marginBottom: 6, marginLeft: 4 }}>
                 {t('release_year', language)}
               </Text>
-              <TextInput
-                style={{
-                  height: 48, borderRadius: 14, paddingHorizontal: 14,
-                  backgroundColor: dynamicStyles.card,
+              <GlassTextInput
+                isDark={resolvedIsDark}
+                backgroundColor={dynamicStyles.card}
+                containerStyle={inputContainerStyle}
+                inputStyle={{
                   color: editYear === keepStr ? dynamicStyles.subText : dynamicStyles.text,
-                  fontSize: 15, borderWidth: 1, borderColor: dynamicStyles.border,
+                  fontSize: 15,
+                  paddingHorizontal: 14,
                 }}
                 value={editYear}
                 onChangeText={setEditYear}
@@ -176,16 +242,20 @@ export const InfoEditSongView = ({
             </View>
           </View>
 
+          {/* ISRC */}
           <View>
             <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: 'bold', marginBottom: 6, marginLeft: 4 }}>
               {t('isrc_code', language)}
             </Text>
-            <TextInput
-              style={{
-                height: 48, borderRadius: 14, paddingHorizontal: 14,
-                backgroundColor: dynamicStyles.card,
+            <GlassTextInput
+              isDark={resolvedIsDark}
+              backgroundColor={dynamicStyles.card}
+              containerStyle={inputContainerStyle}
+              inputStyle={{
                 color: editIsrc === keepStr ? dynamicStyles.subText : dynamicStyles.text,
-                fontSize: 15, fontWeight: '600', borderWidth: 1, borderColor: dynamicStyles.border,
+                fontSize: 15,
+                fontWeight: '600',
+                paddingHorizontal: 14,
                 fontVariant: ['tabular-nums'],
               }}
               value={editIsrc}
@@ -198,7 +268,7 @@ export const InfoEditSongView = ({
             />
           </View>
 
-          {/* 曲ごとのカスタムイコライザ設定 */}
+          {/* 曲ごとのカスタムイコライザ設定（SwiftUI ネイティブ選択肢） */}
           {setEditCustomEq && (
             <SongCustomEqSection
               value={editCustomEq}
@@ -212,16 +282,28 @@ export const InfoEditSongView = ({
             />
           )}
 
+          {/* 歌詞 */}
           <View style={{ marginTop: 5 }}>
             <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: 'bold', marginBottom: 6, marginLeft: 4 }}>
               {t('lyrics', language)}
             </Text>
-            <TextInput
-              style={{
-                minHeight: 120, maxHeight: 200, borderRadius: 14, padding: 14,
-                backgroundColor: dynamicStyles.card,
+            <GlassTextInput
+              isDark={resolvedIsDark}
+              backgroundColor={dynamicStyles.card}
+              containerStyle={{
+                minHeight: 120,
+                maxHeight: 200,
+                borderRadius: 14,
+                borderWidth: useLiquidGlass ? 0 : 1,
+                borderColor: dynamicStyles.border,
+                overflow: 'hidden' as const,
+              }}
+              inputStyle={{
                 color: editLyric === keepStr ? dynamicStyles.subText : dynamicStyles.text,
-                fontSize: 14, lineHeight: 20, borderWidth: 1, borderColor: dynamicStyles.border, textAlignVertical: 'top',
+                fontSize: 14,
+                lineHeight: 20,
+                padding: 14,
+                textAlignVertical: 'top',
               }}
               value={editLyric}
               onChangeText={setEditLyric}
@@ -231,17 +313,46 @@ export const InfoEditSongView = ({
             />
           </View>
 
-          <TouchableOpacity
-            style={{
-              height: 52, borderRadius: 26, backgroundColor: themeColor, justifyContent: 'center', alignItems: 'center',
-              marginTop: 15, shadowColor: themeColor, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 6, elevation: 3,
-            }}
-            onPress={saveEditedSongs}
-          >
-            <Text style={{ color: textColor, fontSize: 16, fontWeight: 'bold' }}>
-              {t('save_changes_btn', language)}
-            </Text>
-          </TouchableOpacity>
+          {/* 一番下の変更を保存ボタン（iOS は SwiftUI Liquid Glass カプセル） */}
+          {Platform.OS === 'ios' ? (
+            <SwiftUIHost
+              style={{ width: '100%', height: 52, marginTop: 15 }}
+              colorScheme={resolvedIsDark ? 'dark' : 'light'}
+            >
+              <SwiftUIButton
+                label={t('save_changes_btn', language)}
+                onPress={saveEditedSongs}
+                modifiers={[
+                  buttonStyle(useLiquidGlass ? 'glass' : 'bordered'),
+                  buttonBorderShape('capsule'),
+                  controlSize('large'),
+                  foregroundStyle(swiftUIColor),
+                  frame({ maxWidth: Infinity, maxHeight: Infinity }),
+                ]}
+              />
+            </SwiftUIHost>
+          ) : (
+            <TouchableOpacity
+              style={{
+                height: 52,
+                borderRadius: 26,
+                backgroundColor: themeColor,
+                justifyContent: 'center',
+                alignItems: 'center',
+                marginTop: 15,
+                shadowColor: themeColor,
+                shadowOffset: { width: 0, height: 4 },
+                shadowOpacity: 0.3,
+                shadowRadius: 6,
+                elevation: 3,
+              }}
+              onPress={saveEditedSongs}
+            >
+              <Text style={{ color: textColor, fontSize: 16, fontWeight: 'bold' }}>
+                {t('save_changes_btn', language)}
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

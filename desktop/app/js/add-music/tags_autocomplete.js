@@ -45,6 +45,10 @@ window.TagsController = {
                     input.type = 'number'; 
                     input.min = "1";
                     if (tag.key === 'track') input.placeholder = "1";
+                } else if (tag.key === 'isrc') {
+                    input.type = 'text';
+                    input.maxLength = 16;
+                    input.placeholder = (window.i18n && window.i18n.t) ? window.i18n.t('AddMusic.ph_isrc') : "例: JPPO02100860 (12桁の英数字)";
                 } else {
                     input.type = 'text'; 
                     input.placeholder = labelText;

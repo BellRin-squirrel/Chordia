@@ -64,6 +64,46 @@
 }
 .btn-close-circle:active { opacity: 0; }
 
+/* --- トグルスイッチ (モーダル用) --- */
+.toggle-switch {
+    position: relative;
+    display: inline-block;
+    width: 50px;
+    height: 28px;
+    flex-shrink: 0;
+}
+.toggle-switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+.toggle-switch .slider {
+    position: absolute;
+    cursor: pointer;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background-color: rgba(128, 128, 128, 0.3);
+    transition: .3s;
+    border-radius: 34px;
+}
+.toggle-switch .slider:before {
+    position: absolute;
+    content: "";
+    height: 22px;
+    width: 22px;
+    left: 3px;
+    bottom: 3px;
+    background-color: white;
+    transition: .3s cubic-bezier(0.25, 0.8, 0.25, 1);
+    border-radius: 50%;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+}
+.toggle-switch input:checked + .slider {
+    background-color: #34c759;
+}
+.toggle-switch input:checked + .slider:before {
+    transform: translateX(22px);
+}
+
 /* --- アートワークミニタブ --- */
 .art-tabs-mini {
     display: flex;
@@ -205,6 +245,197 @@
     background: var(--bg-color); padding: 20px; border-radius: 8px; border: 1px solid rgba(128, 128, 128, 0.3); 
     overflow-y: auto; flex: 1; text-align: left; color: var(--text-main);
     max-height: 300px;
+}
+
+/* =======================================================
+   ★ 曲別・一括カスタムイコライザ編集モーダル用スタイル
+======================================================= */
+.eq-toggle-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    background: var(--bg-color);
+    padding: 14px 18px;
+    border-radius: 14px;
+    border: 1px solid rgba(128, 128, 128, 0.15);
+    margin-bottom: 16px;
+    text-align: left;
+}
+
+.eq-toggle-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.eq-toggle-title {
+    font-weight: 700;
+    font-size: 0.95rem;
+    color: var(--text-main);
+}
+
+.eq-toggle-desc {
+    font-size: 0.8rem;
+    color: var(--text-sub);
+}
+
+.eq-container {
+    background: var(--bg-color);
+    border-radius: 16px;
+    padding: 20px;
+    border: 1px solid rgba(128, 128, 128, 0.15);
+    transition: opacity 0.2s;
+    box-sizing: border-box;
+    width: 100%;
+    text-align: left;
+}
+
+.eq-container.compact {
+    padding: 14px;
+    border-radius: 12px;
+}
+
+.eq-container.disabled {
+    opacity: 0.4;
+    pointer-events: none;
+}
+
+.eq-top-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.eq-field-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.eq-field-group label {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--text-sub);
+}
+
+.eq-preamp-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    margin-bottom: 16px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid rgba(128, 128, 128, 0.15);
+    flex-wrap: wrap;
+}
+
+.eq-bands-layout {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 16px;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.eq-bands-layout.compact {
+    gap: 8px 10px;
+}
+
+@media (max-width: 680px) {
+    .eq-bands-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.eq-band-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--card-bg);
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(128, 128, 128, 0.12);
+    box-sizing: border-box;
+    min-width: 0;
+}
+
+.eq-bands-layout.compact .eq-band-row {
+    padding: 6px 10px;
+    gap: 8px;
+}
+
+.eq-band-label {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--text-main);
+    width: 50px;
+    flex-shrink: 0;
+}
+
+.eq-slider-horizontal-wrap {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+
+.eq-slider-horizontal {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 6px;
+    background: rgba(128, 128, 128, 0.25);
+    border-radius: 3px;
+    outline: none;
+    cursor: pointer;
+    margin: 0;
+}
+
+.eq-slider-horizontal::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 15px;
+    height: 15px;
+    background: var(--primary-color);
+    border-radius: 50%;
+    cursor: pointer;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+    transition: transform 0.1s;
+}
+
+.eq-slider-horizontal:hover::-webkit-slider-thumb {
+    transform: scale(1.15);
+}
+
+.eq-val-badge {
+    font-family: monospace;
+    font-size: 0.8rem;
+    font-weight: 800;
+    color: var(--primary-color);
+    width: 62px;
+    flex-shrink: 0;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.custom-group-header {
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: var(--text-sub);
+    padding: 6px 10px 4px 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-bottom: 1px solid rgba(128, 128, 128, 0.15);
+    margin-bottom: 4px;
+    user-select: none;
+}
+
+.custom-group-header:not(:first-child) {
+    margin-top: 6px;
+    border-top: 1px solid rgba(128, 128, 128, 0.15);
+    padding-top: 8px;
 }
 
 /* --- 一括変更モーダル --- */

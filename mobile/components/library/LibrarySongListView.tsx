@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { 
-  View, Text, FlatList, Image, TouchableOpacity, TouchableWithoutFeedback, Modal,
+  View, Text, FlatList, Image, TouchableOpacity, 
   Keyboard, Platform, StyleSheet, Animated, Easing, useWindowDimensions
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -33,7 +33,6 @@ import { getAudioDurationSeconds } from '../../utils/id3Parser';
 import { MeasurableView } from './category/categoryTypes';
 import { LiquidSearchHeaderControl } from './LiquidSearchHeaderControl';
 import { PlaylistSwiftUIMenu } from './PlaylistSwiftUIMenu';
-import { LiquidGlassMenuCard, LiquidGlassMenuItem } from './LiquidGlassMenuCard';
 import NativeMenuButton, { NativeContextMenu, NativeMenuItem } from '../../modules/chordia-native-menu';
 
 const DEFAULT_ICON = require('../../assets/images/icon.png');
@@ -337,14 +336,6 @@ export const LibrarySongListView = ({
   const rightBaseMargin = Math.max(insets?.right || 0, 16);
   const leftBackReservedWidth = (isLandscape ? Math.max(insets?.left || 0, 16) : 16) + 48 + 12;
 
-  // Androidフォールバック用の軽量ポップアップメニュー
-  const [popoverState, setPopoverState] = useState<{
-    song: any;
-    origin: { x: number; y: number; width: number; height: number } | null;
-  } | null>(null);
-  const popoverAnim = useRef(new Animated.Value(0)).current;
-  const isPopoverClosingRef = useRef(false);
-
   const collectionCacheKey = useMemo(() => {
     if (searchQuery && searchQuery.trim().length > 0) return null;
     if (currentSelectionType === 'PLAYLIST') {
@@ -589,45 +580,6 @@ export const LibrarySongListView = ({
     }, 100);
   }, []);
 
-  const openPopoverMenu = useCallback(
-    (
-      song: any,
-      origin: { x: number; y: number; width: number; height: number } | null
-    ) => {
-      isPopoverClosingRef.current = false;
-      setPopoverState({ song, origin });
-      popoverAnim.setValue(0);
-      Animated.spring(popoverAnim, {
-        toValue: 1,
-        damping: 22,
-        stiffness: 320,
-        mass: 0.7,
-        useNativeDriver: true,
-      }).start();
-    },
-    [popoverAnim]
-  );
-
-  const closePopoverMenu = useCallback(
-    (callback?: () => void) => {
-      if (isPopoverClosingRef.current) return;
-      isPopoverClosingRef.current = true;
-      Animated.timing(popoverAnim, {
-        toValue: 0,
-        duration: 130,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }).start(() => {
-        setPopoverState(null);
-        isPopoverClosingRef.current = false;
-        if (callback) {
-          setTimeout(callback, 50);
-        }
-      });
-    },
-    [popoverAnim]
-  );
-
   const keyExtractor = useCallback((item: any) => item.localMusicUri, []);
 
   const getItemLayout = useCallback(
@@ -655,7 +607,7 @@ export const LibrarySongListView = ({
           AnimatedMenuButton={AnimatedMenuButton}
           onPressRow={handlePressRow}
           onLongPressRow={handleLongPressRow}
-          onPressMenuButton={openPopoverMenu}
+          onPressMenuButton={() => {}}
           onNativeMenuAction={handleNativeMenuAction}
         />
       );
@@ -670,12 +622,11 @@ export const LibrarySongListView = ({
       AnimatedMenuButton,
       handlePressRow,
       handleLongPressRow,
-      openPopoverMenu,
       handleNativeMenuAction,
     ]
   );
 
-    const renderRightCapsulePlaylistMenu = () => {
+  const renderRightCapsulePlaylistMenu = () => {
     if (!showPlaylistHeaderMenu || !playlistMenuActions) return null;
     return (
       <PlaylistSwiftUIMenu
@@ -719,95 +670,6 @@ export const LibrarySongListView = ({
         onAndroidPress={() => onOpenPlaylistRowActionSheet?.(currentPlaylist)}
       />
     );
-  };
-
-  const popoverMenuWidth = Math.min(256, width - 32);
-  const safeTop = (insets?.top || 0) + 16;
-  const safeBottom = height - (insets?.bottom || 0) - 16;
-  const maxPopoverHeight = Math.max(140, safeBottom - safeTop);
-
-  const popoverItems: LiquidGlassMenuItem[] = popoverState?.song
-    ? [
-        {
-          key: 'add_pl',
-          label: t('add_to_playlist', language),
-          sfSymbol: 'plus.circle',
-          ionicon: 'add-circle-outline',
-          onPress: () => {
-            const target = popoverState.song;
-            closePopoverMenu(() => songRowActionsRef.current?.onAddToPlaylist?.(target));
-          },
-        },
-        {
-          key: 'edit',
-          label: t('edit_song_info', language),
-          sfSymbol: 'pencil',
-          ionicon: 'create-outline',
-          onPress: () => {
-            const target = popoverState.song;
-            closePopoverMenu(() => songRowActionsRef.current?.onEditSong?.(target));
-          },
-        },
-        {
-          key: 'info',
-          label: t('view_song_info', language),
-          sfSymbol: 'info.circle',
-          ionicon: 'information-circle-outline',
-          onPress: () => {
-            const target = popoverState.song;
-            closePopoverMenu(() => songRowActionsRef.current?.onViewInfo?.(target));
-          },
-        },
-        ...(showRemove
-          ? [
-              {
-                key: 'remove_pl',
-                label: t('remove_from_this_playlist', language),
-                sfSymbol: 'minus.circle',
-                ionicon: 'remove-circle-outline',
-                role: 'destructive' as const,
-                onPress: () => {
-                  const target = popoverState.song;
-                  closePopoverMenu(() => songRowActionsRef.current?.onRemoveFromPlaylist?.(target));
-                },
-              },
-            ]
-          : []),
-        {
-          key: 'del_lib',
-          label: t('delete_from_library_permanently', language),
-          sfSymbol: 'trash',
-          ionicon: 'trash-outline',
-          role: 'destructive',
-          onPress: () => {
-            const target = popoverState.song;
-            closePopoverMenu(() => songRowActionsRef.current?.onDeletePermanently?.(target));
-          },
-        },
-      ]
-    : [];
-
-  const getPopoverAnchorStyle = () => {
-    const origin = popoverState?.origin;
-    if (!origin) {
-      return {
-        top: Math.max(safeTop, (height - 220) / 2),
-        right: Math.max(16, (width - popoverMenuWidth) / 2),
-      };
-    }
-
-    const estimatedMenuHeight = showRemove ? 236 : 192;
-    const rawRight = Math.max(16, width - (origin.x + origin.width));
-    const rightPos = Math.min(rawRight, Math.max(16, width - 16 - popoverMenuWidth));
-    const btnBottom = origin.y + origin.height;
-
-    if (btnBottom + 6 + estimatedMenuHeight <= safeBottom) {
-      return { top: Math.max(safeTop, btnBottom + 6), right: rightPos };
-    }
-    return {
-      bottom: Math.max(16, height - origin.y + 6),
-      right: rightPos,
-    };
   };
 
   const landscapeArtSize = height * 0.4;
@@ -923,27 +785,23 @@ export const LibrarySongListView = ({
   );
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: screenBg }}>
       {hasBlurBackground ? (
         <View
           pointerEvents="none"
           style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100 }}
         >
+          {/* カバーアートの色彩を活かしたアンビエント背景 */}
           <Image
             source={heroArtSource}
             style={StyleSheet.absoluteFill}
-            blurRadius={Platform.OS === 'ios' ? 75 : 50}
+            blurRadius={80}
             resizeMode="cover"
           />
-          <View
-            style={[
-              StyleSheet.absoluteFill,
-              {
-                backgroundColor: isDark
-                  ? 'rgba(12, 12, 14, 0.58)'
-                  : 'rgba(255, 255, 255, 0.68)',
-              },
-            ]}
+          <BlurView
+            intensity={isDark ? 70 : 85}
+            tint={isDark ? 'dark' : 'light'}
+            style={StyleSheet.absoluteFill}
           />
         </View>
       ) : (
@@ -1022,54 +880,6 @@ export const LibrarySongListView = ({
           renderItem={renderSongItem}
           contentContainerStyle={{ paddingBottom: 180 + (insets?.bottom || 0) }}
         />
-      )}
-
-      {/* Androidフォールバック用のポップアップメニュー */}
-      {Platform.OS !== 'ios' && (
-        <Modal
-          visible={!!popoverState}
-          transparent
-          animationType="none"
-          supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}
-        >
-          <TouchableWithoutFeedback onPress={() => closePopoverMenu()}>
-            <View style={StyleSheet.absoluteFill}>
-              {popoverState && (
-                <TouchableWithoutFeedback>
-                  <Animated.View
-                    style={[
-                      {
-                        position: 'absolute',
-                        width: popoverMenuWidth,
-                        opacity: popoverAnim,
-                        transform: [
-                          {
-                            scale: popoverAnim.interpolate({
-                              inputRange: [0, 1],
-                              outputRange: [0.9, 1],
-                            }),
-                          },
-                        ],
-                      },
-                      getPopoverAnchorStyle(),
-                    ]}
-                  >
-                    <LiquidGlassMenuCard
-                      items={popoverItems}
-                      cardWidth={popoverMenuWidth}
-                      maxHeight={maxPopoverHeight}
-                      isDark={isDark}
-                      isLandscape={isLandscape}
-                      columns={1}
-                      themeColor={themeColor}
-                      dynamicStyles={dynamicStyles}
-                    />
-                  </Animated.View>
-                </TouchableWithoutFeedback>
-              )}
-            </View>
-          </TouchableWithoutFeedback>
-        </Modal>
       )}
     </View>
   );

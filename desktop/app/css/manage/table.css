@@ -67,7 +67,7 @@
 .col-play { width: 50px; text-align: center; }
 .col-track { width: 50px; text-align: center; }
 .col-time { width: 60px; text-align: center; font-family: monospace; }
-.col-action { width: 140px; text-align: center; }
+.col-action { width: 176px; text-align: center; }
 th.col-action { text-align: center; }
 
 /* 丸いチェックボックス */
@@ -143,4 +143,18 @@ th.col-action { text-align: center; }
     transform: translate(-50%, -50%) rotate(-45deg);
     border-radius: 1px;
     pointer-events: none;
+}
+
+/* ★ カスタムイコライザアイコンの出し分けスタイル */
+.btn-icon.eq-btn.has-custom-eq {
+    color: var(--primary-color);
+    background: color-mix(in srgb, var(--primary-color) 12%, var(--bg-color));
+}
+.btn-icon.eq-btn.has-custom-eq:hover {
+    color: var(--primary-color-dark);
+    background: color-mix(in srgb, var(--primary-color) 20%, var(--bg-color));
+}
+.btn-icon.eq-btn.no-custom-eq {
+    color: var(--text-sub);
+    opacity: 0.5;
 }

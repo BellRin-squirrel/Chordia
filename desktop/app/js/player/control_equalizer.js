@@ -61,7 +61,7 @@
             }
         },
 
-        // イコライザー設定の適用
+        // イコライザー設定の適用（全体EQ有効時は曲別customEqualizerを優先、全体EQ無効時は完全に無効化）
         applyEqualizerSettings: function() {
             if (!this.audioCtx || !this.isEqInitialized || this.eqFilterNodes.length === 0) return;
 
@@ -80,20 +80,7 @@
 
             const currTime = this.audioCtx.currentTime || 0;
 
-            if (eqConfig.enabled) {
-                const pDb = parseFloat(eqConfig.preamp) || 0;
-                const pGain = Math.pow(10, pDb / 20);
-                if (this.preampGainNode) {
-                    this.preampGainNode.gain.cancelScheduledValues(currTime);
-                    this.preampGainNode.gain.setValueAtTime(pGain, currTime);
-                }
-
-                this.eqFilterNodes.forEach((filter, idx) => {
-                    const gVal = parseFloat(eqConfig.gains[idx]) || 0;
-                    filter.gain.cancelScheduledValues(currTime);
-                    filter.gain.setValueAtTime(gVal, currTime);
-                });
-            } else {
+            if (!eqConfig.enabled) {
                 if (this.preampGainNode) {
                     this.preampGainNode.gain.cancelScheduledValues(currTime);
                     this.preampGainNode.gain.setValueAtTime(1.0, currTime);
@@ -102,7 +89,28 @@
                     filter.gain.cancelScheduledValues(currTime);
                     filter.gain.setValueAtTime(0, currTime);
                 });
+                return;
             }
+
+            const currentSong = (s.queue && s.currentIndex >= 0) ? s.queue[s.currentIndex] : null;
+            const songEq = (currentSong && currentSong.customEqualizer && Array.isArray(currentSong.customEqualizer.gains) && currentSong.customEqualizer.gains.length === 10)
+                ? currentSong.customEqualizer
+                : null;
+
+            const activePreamp = songEq ? (parseFloat(songEq.preamp) || 0) : (parseFloat(eqConfig.preamp) || 0);
+            const activeGains = songEq ? songEq.gains : eqConfig.gains;
+
+            const pGain = Math.pow(10, activePreamp / 20);
+            if (this.preampGainNode) {
+                this.preampGainNode.gain.cancelScheduledValues(currTime);
+                this.preampGainNode.gain.setValueAtTime(pGain, currTime);
+            }
+
+            this.eqFilterNodes.forEach((filter, idx) => {
+                const gVal = parseFloat(activeGains[idx]) || 0;
+                filter.gain.cancelScheduledValues(currTime);
+                filter.gain.setValueAtTime(gVal, currTime);
+            });
         },
 
         // 音量・ラウドネスノーマライゼーションの適用

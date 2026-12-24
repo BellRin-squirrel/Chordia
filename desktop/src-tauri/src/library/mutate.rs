@@ -6,7 +6,11 @@ use base64::{Engine as _, engine::general_purpose};
 use tauri::{AppHandle, State};
 
 use crate::AppState;
-use crate::utils::{get_base_dir, join_rel_path, resolve_user_path, get_asset_url, force_save_as_png, save_db, save_lufs_cache, update_mp3_tags_from_song_map};
+use crate::utils::{
+    get_base_dir, join_rel_path, resolve_user_path, get_asset_url,
+    force_save_as_png, save_db, save_lufs_cache, update_mp3_tags_from_song_map,
+    normalize_isrc, sanitize_custom_equalizer,
+};
 use crate::cmd_cloud_sync::trigger_background_sync;
 
 #[tauri::command]
@@ -16,6 +20,13 @@ pub fn update_song_by_id(app: AppHandle, music_filename: String, field: String, 
         if field == "lyric" {
             let clean_val = value.replace("\r\n", "\n").replace("\r", "\n");
             i.insert(field, clean_val.into());
+        } else if field == "isrc" {
+            let clean_isrc = normalize_isrc(&value);
+            if clean_isrc.is_empty() {
+                i.remove("isrc");
+            } else {
+                i.insert(field, clean_isrc.into());
+            }
         } else {
             i.insert(field, value.into()); 
         }
@@ -27,6 +38,34 @@ pub fn update_song_by_id(app: AppHandle, music_filename: String, field: String, 
         }
         ok
     } else { false }
+}
+
+#[tauri::command]
+pub fn update_song_custom_equalizer_by_id(
+    app: AppHandle,
+    music_filename: String,
+    custom_equalizer: Option<Value>,
+    state: State<'_, AppState>,
+) -> bool {
+    let mut db = state.db.lock().unwrap();
+    if let Some(i) = db.iter_mut().find(|i| i.get("musicFilename").and_then(|v| v.as_str()) == Some(&music_filename)) {
+        match sanitize_custom_equalizer(custom_equalizer.as_ref()) {
+            Some(clean_eq) => {
+                i.insert("customEqualizer".into(), clean_eq);
+            }
+            None => {
+                i.remove("customEqualizer");
+            }
+        }
+
+        let ok = save_db(&db).is_ok();
+        if ok {
+            trigger_background_sync(app, true, false);
+        }
+        ok
+    } else {
+        false
+    }
 }
 
 #[tauri::command]
@@ -99,6 +138,8 @@ pub fn update_multiple_songs(app: AppHandle, filenames: Vec<String>, updates: se
             artwork_b64 = art.as_str().map(|s| s.to_string());
         }
     }
+
+    let custom_eq_update = up_map.remove("customEqualizer");
     
     let up: Vec<_> = up_map.into_iter().filter(|(_, v)| v.as_str() != Some("< 維持 >")).collect();
     let base = get_base_dir();
@@ -110,8 +151,25 @@ pub fn update_multiple_songs(app: AppHandle, filenames: Vec<String>, updates: se
                 if k == "lyric" {
                     let clean_val = v.as_str().unwrap_or("").replace("\r\n", "\n").replace("\r", "\n");
                     i.insert(k.clone(), Value::String(clean_val));
+                } else if k == "isrc" {
+                    let clean_isrc = normalize_isrc(v.as_str().unwrap_or(""));
+                    if clean_isrc.is_empty() {
+                        i.remove("isrc");
+                    } else {
+                        i.insert(k.clone(), Value::String(clean_isrc));
+                    }
                 } else {
                     i.insert(k.clone(), v.clone());
+                }
+            }
+
+            if let Some(ref eq_val) = custom_eq_update {
+                if eq_val.as_str() != Some("< 維持 >") {
+                    if eq_val.is_null() {
+                        i.remove("customEqualizer");
+                    } else if let Some(clean_eq) = sanitize_custom_equalizer(Some(eq_val)) {
+                        i.insert("customEqualizer".into(), clean_eq);
+                    }
                 }
             }
             

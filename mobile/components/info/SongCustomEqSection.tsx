@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,6 +12,14 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import Slider from '@react-native-community/slider';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
+import {
+  Button as SwiftUIButton,
+  Divider as SwiftUIDivider,
+  Host as SwiftUIHost,
+  Menu as SwiftUIMenu,
+  RNHostView,
+} from '@expo/ui/swift-ui';
 import { t } from '../../utils/i18n';
 import { SongCustomEqualizer, normalizeCustomEqualizer } from '../../utils/equalizer';
 import { BUILTIN_PRESETS, BuiltInPreset, CustomPreset } from './InfoEqualizerView';
@@ -42,6 +51,7 @@ export const SongCustomEqSection: React.FC<SongCustomEqSectionProps> = ({
   isMulti,
   language,
 }) => {
+  const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
   const [pickerVisible, setPickerVisible] = useState(false);
   const [isAdjustExpanded, setIsAdjustExpanded] = useState(false);
   const [customPresets, setCustomPresets] = useState<CustomPreset[]>([]);
@@ -50,18 +60,19 @@ export const SongCustomEqSection: React.FC<SongCustomEqSectionProps> = ({
   const isKeep = value === CUSTOM_EQ_KEEP_SENTINEL;
   const activeEq = isKeep ? undefined : normalizeCustomEqualizer(value);
 
+  const loadCustomPresets = async () => {
+    try {
+      const raw = await AsyncStorage.getItem(STORAGE_CUSTOM_PRESETS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setCustomPresets(parsed);
+      }
+    } catch (e) {}
+  };
+
   useEffect(() => {
-    if (!pickerVisible) return;
-    (async () => {
-      try {
-        const raw = await AsyncStorage.getItem(STORAGE_CUSTOM_PRESETS_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) setCustomPresets(parsed);
-        }
-      } catch (e) {}
-    })();
-  }, [pickerVisible]);
+    void loadCustomPresets();
+  }, []);
 
   const getBuiltInLabel = (preset: BuiltInPreset) => {
     const key = `eq_preset_${preset.id}`;
@@ -131,33 +142,130 @@ export const SongCustomEqSection: React.FC<SongCustomEqSectionProps> = ({
     return val > 0 ? `+${str}dB` : `${str}dB`;
   };
 
+  const renderSelectorButtonContent = () => (
+    <>
+      {useLiquidGlass && (
+        <GlassView
+          pointerEvents="none"
+          glassEffectStyle="regular"
+          isInteractive
+          colorScheme={isDark ? 'dark' : 'light'}
+          style={StyleSheet.absoluteFill}
+        />
+      )}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
+        <Ionicons name="options-outline" size={18} color={activeEq ? themeColor : dynamicStyles.subText} />
+        <Text
+          style={{
+            color: isKeep ? dynamicStyles.subText : activeEq ? themeColor : dynamicStyles.text,
+            fontSize: 15,
+            fontWeight: activeEq ? '700' : '500',
+            flex: 1,
+          }}
+          numberOfLines={1}
+        >
+          {displaySummary}
+        </Text>
+      </View>
+      <Ionicons name="chevron-down" size={18} color={dynamicStyles.subText} />
+    </>
+  );
+
   return (
     <View>
       <Text style={[s.label, { color: dynamicStyles.subText }]}>
         {t('custom_equalizer', language)}
       </Text>
 
-      <TouchableOpacity
-        style={[s.selectorBtn, { backgroundColor: dynamicStyles.card, borderColor: activeEq ? themeColor : dynamicStyles.border }]}
-        onPress={() => setPickerVisible(true)}
-        activeOpacity={0.7}
-      >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
-          <Ionicons name="options-outline" size={18} color={activeEq ? themeColor : dynamicStyles.subText} />
-          <Text
-            style={{
-              color: isKeep ? dynamicStyles.subText : activeEq ? themeColor : dynamicStyles.text,
-              fontSize: 15,
-              fontWeight: activeEq ? '700' : '500',
-              flex: 1,
-            }}
-            numberOfLines={1}
+      {/* iOS: SwiftUI 純正のプルダウンメニュー */}
+      {Platform.OS === 'ios' ? (
+        <SwiftUIHost matchContents colorScheme={isDark ? 'dark' : 'light'}>
+          <SwiftUIMenu
+            label={
+              <RNHostView matchContents>
+                <TouchableOpacity
+                  style={[
+                    s.selectorBtn,
+                    {
+                      backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card,
+                      borderColor: activeEq ? themeColor : dynamicStyles.border,
+                      borderWidth: useLiquidGlass ? 0 : 1,
+                    },
+                  ]}
+                  activeOpacity={0.7}
+                  onPress={() => void loadCustomPresets()}
+                >
+                  {renderSelectorButtonContent()}
+                </TouchableOpacity>
+              </RNHostView>
+            }
           >
-            {displaySummary}
-          </Text>
-        </View>
-        <Ionicons name="chevron-down" size={18} color={dynamicStyles.subText} />
-      </TouchableOpacity>
+            {isMulti && (
+              <SwiftUIButton
+                label={t('keep_label', language)}
+                systemImage={isKeep ? 'checkmark' : undefined}
+                onPress={() => {
+                  onChange(CUSTOM_EQ_KEEP_SENTINEL);
+                  setIsAdjustExpanded(false);
+                }}
+              />
+            )}
+            <SwiftUIButton
+              label={t('custom_eq_none', language)}
+              systemImage={!isKeep && !activeEq ? 'checkmark' : undefined}
+              onPress={() => {
+                onChange(null);
+                setIsAdjustExpanded(false);
+              }}
+            />
+            <SwiftUIDivider />
+
+            {customPresets.map((preset) => {
+              const selected = !isKeep && activeEq?.name === preset.name;
+              return (
+                <SwiftUIButton
+                  key={preset.id}
+                  label={preset.name}
+                  systemImage={selected ? 'checkmark' : undefined}
+                  onPress={() => handleSelectCustomAsset(preset)}
+                />
+              );
+            })}
+            {customPresets.length > 0 && <SwiftUIDivider />}
+
+            {BUILTIN_PRESETS.map((preset) => {
+              const label = getBuiltInLabel(preset);
+              const selected = !isKeep && activeEq?.name === label;
+              return (
+                <SwiftUIButton
+                  key={preset.id}
+                  label={label}
+                  systemImage={selected ? 'checkmark' : undefined}
+                  onPress={() => handleSelectPreset(label, preset.preamp, preset.gains)}
+                />
+              );
+            })}
+          </SwiftUIMenu>
+        </SwiftUIHost>
+      ) : (
+        /* Android: 従来のタップ選択ボタン */
+        <TouchableOpacity
+          style={[
+            s.selectorBtn,
+            {
+              backgroundColor: dynamicStyles.card,
+              borderColor: activeEq ? themeColor : dynamicStyles.border,
+            },
+          ]}
+          onPress={() => {
+            void loadCustomPresets();
+            setPickerVisible(true);
+          }}
+          activeOpacity={0.7}
+        >
+          {renderSelectorButtonContent()}
+        </TouchableOpacity>
+      )}
 
       <View style={s.actionRow}>
         <TouchableOpacity
@@ -170,7 +278,7 @@ export const SongCustomEqSection: React.FC<SongCustomEqSectionProps> = ({
           }}
           style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 6 }}
         >
-          <Ionicons name={isAdjustExpanded ? 'chevron-up' : 'sliders-outline' as any} size={15} color={themeColor} />
+          <Ionicons name={isAdjustExpanded ? 'chevron-up' : ('sliders-outline' as any)} size={15} color={themeColor} />
           <Text style={{ color: themeColor, fontSize: 13, fontWeight: '600' }}>
             {t('custom_eq_adjust_toggle', language)}
           </Text>
@@ -192,8 +300,27 @@ export const SongCustomEqSection: React.FC<SongCustomEqSectionProps> = ({
         )}
       </View>
 
+      {/* 個別微調整スライダーコンテナ */}
       {isAdjustExpanded && activeEq && (
-        <View style={[s.sliderBox, { backgroundColor: dynamicStyles.card, borderColor: dynamicStyles.border }]}>
+        <View
+          style={[
+            s.sliderBox,
+            {
+              backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card,
+              borderColor: dynamicStyles.border,
+              borderWidth: useLiquidGlass ? 0 : 1,
+            },
+          ]}
+        >
+          {useLiquidGlass && (
+            <GlassView
+              pointerEvents="none"
+              glassEffectStyle="regular"
+              colorScheme={isDark ? 'dark' : 'light'}
+              style={StyleSheet.absoluteFill}
+            />
+          )}
+
           <View style={[s.bandRow, { paddingBottom: 10, marginBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: dynamicStyles.border }]}>
             <Text style={[s.bandLabel, { color: themeColor }]}>{t('equalizer_preamp', language)}</Text>
             <Slider
@@ -236,107 +363,119 @@ export const SongCustomEqSection: React.FC<SongCustomEqSectionProps> = ({
         </View>
       )}
 
-      <Modal visible={pickerVisible} transparent animationType="fade">
-        <TouchableWithoutFeedback onPress={() => setPickerVisible(false)}>
-          <View style={s.modalOverlay}>
-            <TouchableWithoutFeedback>
-              <View style={[s.modalCard, { backgroundColor: dynamicStyles.card, borderColor: dynamicStyles.border }]}>
-                <View style={s.modalHeader}>
-                  <Text style={{ color: dynamicStyles.text, fontSize: 16, fontWeight: 'bold' }}>
-                    {t('custom_eq_select_title', language)}
-                  </Text>
-                  <TouchableOpacity onPress={() => setPickerVisible(false)} hitSlop={8}>
-                    <Ionicons name="close-circle" size={24} color={dynamicStyles.subText} />
-                  </TouchableOpacity>
-                </View>
+      {/* Android フォールバック用の選択モーダル */}
+      {Platform.OS !== 'ios' && (
+        <Modal visible={pickerVisible} transparent animationType="fade">
+          <TouchableWithoutFeedback onPress={() => setPickerVisible(false)}>
+            <View style={s.modalOverlay}>
+              <TouchableWithoutFeedback>
+                <View style={[s.modalCard, { backgroundColor: dynamicStyles.card, borderColor: dynamicStyles.border }]}>
+                  <View style={s.modalHeader}>
+                    <Text style={{ color: dynamicStyles.text, fontSize: 16, fontWeight: 'bold' }}>
+                      {t('custom_eq_select_title', language)}
+                    </Text>
+                    <TouchableOpacity onPress={() => setPickerVisible(false)} hitSlop={8}>
+                      <Ionicons name="close-circle" size={24} color={dynamicStyles.subText} />
+                    </TouchableOpacity>
+                  </View>
 
-                <ScrollView style={{ maxHeight: 360 }} showsVerticalScrollIndicator={false}>
-                  {isMulti && (
+                  <ScrollView style={{ maxHeight: 360 }} showsVerticalScrollIndicator={false}>
+                    {isMulti && (
+                      <TouchableOpacity
+                        style={[s.optionRow, { borderBottomColor: dynamicStyles.border }]}
+                        onPress={() => { onChange(CUSTOM_EQ_KEEP_SENTINEL); setIsAdjustExpanded(false); setPickerVisible(false); }}
+                      >
+                        <Text style={{ color: isKeep ? themeColor : dynamicStyles.subText, fontSize: 15, fontWeight: isKeep ? 'bold' : 'normal' }}>
+                          {t('keep_label', language)}
+                        </Text>
+                        {isKeep && <Ionicons name="checkmark" size={18} color={themeColor} />}
+                      </TouchableOpacity>
+                    )}
+
                     <TouchableOpacity
                       style={[s.optionRow, { borderBottomColor: dynamicStyles.border }]}
-                      onPress={() => { onChange(CUSTOM_EQ_KEEP_SENTINEL); setIsAdjustExpanded(false); setPickerVisible(false); }}
+                      onPress={() => { onChange(null); setIsAdjustExpanded(false); setPickerVisible(false); }}
                     >
-                      <Text style={{ color: isKeep ? themeColor : dynamicStyles.subText, fontSize: 15, fontWeight: isKeep ? 'bold' : 'normal' }}>
-                        {t('keep_label', language)}
+                      <Text style={{ color: !isKeep && !activeEq ? themeColor : dynamicStyles.text, fontSize: 15, fontWeight: !isKeep && !activeEq ? 'bold' : 'normal' }}>
+                        {t('custom_eq_none', language)}
                       </Text>
-                      {isKeep && <Ionicons name="checkmark" size={18} color={themeColor} />}
+                      {!isKeep && !activeEq && <Ionicons name="checkmark" size={18} color={themeColor} />}
                     </TouchableOpacity>
-                  )}
+
+                    {customPresets.length > 0 && (
+                      <>
+                        <Text style={[s.sectionHeader, { color: dynamicStyles.subText }]}>
+                          {t('equalizer_custom_assets_subtitle', language)}
+                        </Text>
+                        {customPresets.map((preset) => {
+                          const selected = !isKeep && activeEq?.name === preset.name;
+                          return (
+                            <TouchableOpacity
+                              key={preset.id}
+                              style={[s.optionRow, { borderBottomColor: dynamicStyles.border }]}
+                              onPress={() => handleSelectCustomAsset(preset)}
+                            >
+                              <Text style={{ color: selected ? themeColor : dynamicStyles.text, fontSize: 15, fontWeight: selected ? 'bold' : 'normal', flex: 1 }} numberOfLines={1}>
+                                {preset.name}
+                              </Text>
+                              {selected && <Ionicons name="checkmark" size={18} color={themeColor} />}
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </>
+                    )}
+
+                    <Text style={[s.sectionHeader, { color: dynamicStyles.subText }]}>
+                      {t('equalizer_builtin_presets_subtitle', language)}
+                    </Text>
+                    {BUILTIN_PRESETS.map((preset) => {
+                      const label = getBuiltInLabel(preset);
+                      const selected = !isKeep && activeEq?.name === label;
+                      return (
+                        <TouchableOpacity
+                          key={preset.id}
+                          style={[s.optionRow, { borderBottomColor: dynamicStyles.border }]}
+                          onPress={() => handleSelectPreset(label, preset.preamp, preset.gains)}
+                        >
+                          <Text style={{ color: selected ? themeColor : dynamicStyles.text, fontSize: 15, fontWeight: selected ? 'bold' : 'normal', flex: 1 }} numberOfLines={1}>
+                            {label}
+                          </Text>
+                          {selected && <Ionicons name="checkmark" size={18} color={themeColor} />}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
 
                   <TouchableOpacity
-                    style={[s.optionRow, { borderBottomColor: dynamicStyles.border }]}
-                    onPress={() => { onChange(null); setIsAdjustExpanded(false); setPickerVisible(false); }}
+                    style={[s.closeBtn, { backgroundColor: themeColor }]}
+                    onPress={() => setPickerVisible(false)}
                   >
-                    <Text style={{ color: !isKeep && !activeEq ? themeColor : dynamicStyles.text, fontSize: 15, fontWeight: !isKeep && !activeEq ? 'bold' : 'normal' }}>
-                      {t('custom_eq_none', language)}
-                    </Text>
-                    {!isKeep && !activeEq && <Ionicons name="checkmark" size={18} color={themeColor} />}
+                    <Text style={{ color: textColor, fontWeight: 'bold', fontSize: 14 }}>{t('close', language)}</Text>
                   </TouchableOpacity>
-
-                  {customPresets.length > 0 && (
-                    <>
-                      <Text style={[s.sectionHeader, { color: dynamicStyles.subText }]}>
-                        {t('equalizer_custom_assets_subtitle', language)}
-                      </Text>
-                      {customPresets.map((preset) => {
-                        const selected = !isKeep && activeEq?.name === preset.name;
-                        return (
-                          <TouchableOpacity
-                            key={preset.id}
-                            style={[s.optionRow, { borderBottomColor: dynamicStyles.border }]}
-                            onPress={() => handleSelectCustomAsset(preset)}
-                          >
-                            <Text style={{ color: selected ? themeColor : dynamicStyles.text, fontSize: 15, fontWeight: selected ? 'bold' : 'normal', flex: 1 }} numberOfLines={1}>
-                              {preset.name}
-                            </Text>
-                            {selected && <Ionicons name="checkmark" size={18} color={themeColor} />}
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </>
-                  )}
-
-                  <Text style={[s.sectionHeader, { color: dynamicStyles.subText }]}>
-                    {t('equalizer_builtin_presets_subtitle', language)}
-                  </Text>
-                  {BUILTIN_PRESETS.map((preset) => {
-                    const label = getBuiltInLabel(preset);
-                    const selected = !isKeep && activeEq?.name === label;
-                    return (
-                      <TouchableOpacity
-                        key={preset.id}
-                        style={[s.optionRow, { borderBottomColor: dynamicStyles.border }]}
-                        onPress={() => handleSelectPreset(label, preset.preamp, preset.gains)}
-                      >
-                        <Text style={{ color: selected ? themeColor : dynamicStyles.text, fontSize: 15, fontWeight: selected ? 'bold' : 'normal', flex: 1 }} numberOfLines={1}>
-                          {label}
-                        </Text>
-                        {selected && <Ionicons name="checkmark" size={18} color={themeColor} />}
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
-
-                <TouchableOpacity
-                  style={[s.closeBtn, { backgroundColor: themeColor }]}
-                  onPress={() => setPickerVisible(false)}
-                >
-                  <Text style={{ color: textColor, fontWeight: 'bold', fontSize: 14 }}>{t('close', language)}</Text>
-                </TouchableOpacity>
-              </View>
-            </TouchableWithoutFeedback>
-          </View>
-        </TouchableWithoutFeedback>
-      </Modal>
+                </View>
+              </TouchableWithoutFeedback>
+            </View>
+          </TouchableWithoutFeedback>
+        </Modal>
+      )}
     </View>
   );
 };
 
 const s = StyleSheet.create({
   label: { fontSize: 12, fontWeight: 'bold', marginBottom: 6, marginLeft: 4 },
-  selectorBtn: { height: 48, borderRadius: 14, paddingHorizontal: 14, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  selectorBtn: {
+    height: 48,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    overflow: 'hidden',
+  },
   actionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4, marginTop: 4 },
-  sliderBox: { borderRadius: 14, padding: 14, borderWidth: 1, marginTop: 6, gap: 6 },
+  sliderBox: { borderRadius: 14, padding: 14, borderWidth: 1, marginTop: 6, gap: 6, overflow: 'hidden' },
   bandRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   bandLabel: { width: 64, fontSize: 12, fontWeight: 'bold' },
   gainText: { width: 52, fontSize: 11, fontWeight: 'bold', textAlign: 'right', fontVariant: ['tabular-nums'] },

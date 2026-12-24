@@ -167,6 +167,36 @@
                     } catch(err) { console.error(err); }
                 } else if (e.key === 'chordia_equalizer_update' || e.key === 'chordia_equalizer_settings') {
                     this.applyEqualizerSettings();
+                } else if (e.key === 'chordia_song_eq_update' && e.newValue) {
+                    try {
+                        const payload = JSON.parse(e.newValue);
+                        const targets = (payload.filenames || []).map(f => String(f).split(/[\\/]/).pop());
+                        const updateSongList = (list) => {
+                            if (!Array.isArray(list)) return;
+                            list.forEach(song => {
+                                if (!song || !song.musicFilename) return;
+                                const fname = song.musicFilename.split(/[\\/]/).pop();
+                                if (targets.includes(song.musicFilename) || targets.includes(fname)) {
+                                    if (payload.customEqualizer) {
+                                        song.customEqualizer = payload.customEqualizer;
+                                    } else {
+                                        delete song.customEqualizer;
+                                    }
+                                }
+                            });
+                        };
+                        updateSongList(s.queue);
+                        updateSongList(s.originalList);
+                        if (Array.isArray(s.playlists)) {
+                            s.playlists.forEach(pl => updateSongList(pl.songs));
+                        }
+                        if (s.currentVirtualPlaylist) {
+                            updateSongList(s.currentVirtualPlaylist.songs);
+                        }
+                        this.applyEqualizerSettings();
+                    } catch(err) {
+                        console.error("Failed to sync song customEqualizer:", err);
+                    }
                 }
             });
 

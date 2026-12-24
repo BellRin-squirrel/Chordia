@@ -114,7 +114,7 @@ pub fn get_available_tags() -> Vec<TagInfo> {
         TagInfo { key: "track".into(), label: "トラック".into() }, TagInfo { key: "year".into(), label: "年/日付".into() },
         TagInfo { key: "album_artist".into(), label: "アルバムアーティスト".into() }, TagInfo { key: "disc".into(), label: "ディスクNo".into() },
         TagInfo { key: "bpm".into(), label: "BPM".into() }, TagInfo { key: "composer".into(), label: "作曲者".into() },
-        TagInfo { key: "comment".into(), label: "コメント".into() },
+        TagInfo { key: "comment".into(), label: "コメント".into() }, TagInfo { key: "isrc".into(), label: "ISRC".into() },
     ]
 }
 
@@ -338,6 +338,15 @@ pub async fn download_and_save_music(app: AppHandle, mut data: serde_json::Map<S
         let clean = l.replace("\r\n", "\n").replace("\r", "\n");
         data.insert("lyric".to_string(), Value::String(clean));
     }
+
+    if let Some(isrc_raw) = data.get("isrc").and_then(|v| v.as_str()) {
+        let clean_isrc = normalize_isrc(isrc_raw);
+        if clean_isrc.is_empty() {
+            data.remove("isrc");
+        } else {
+            data.insert("isrc".to_string(), Value::String(clean_isrc));
+        }
+    }
     
     let m_rel = format!("library/music/{}.mp3", f_id);
     let abs_m_path = join_rel_path(&base, &m_rel);
@@ -431,6 +440,15 @@ pub async fn save_music_data(app: AppHandle, mut data: serde_json::Map<String, V
     if let Some(l) = data.get("lyric").and_then(|v| v.as_str()) {
         let clean = l.replace("\r\n", "\n").replace("\r", "\n");
         data.insert("lyric".to_string(), Value::String(clean));
+    }
+
+    if let Some(isrc_raw) = data.get("isrc").and_then(|v| v.as_str()) {
+        let clean_isrc = normalize_isrc(isrc_raw);
+        if clean_isrc.is_empty() {
+            data.remove("isrc");
+        } else {
+            data.insert("isrc".to_string(), Value::String(clean_isrc));
+        }
     }
 
     update_mp3_tags_from_song_map(&data);

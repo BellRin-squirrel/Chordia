@@ -204,15 +204,130 @@
         </div>
     </div>
 
+    <!-- ★ 曲別カスタムイコライザ編集モーダル -->
+    <div id="eqModal" class="modal-overlay">
+        <div class="modal-content eq-modal" style="width: 720px; max-height: 90vh; overflow-y: auto;">
+            <button id="btnCloseEqModalX" class="btn-close-circle">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+            </button>
+            <h3 style="margin-bottom: 6px;" data-i18n="Manage.eq_modal_title">カスタムイコライザ設定</h3>
+            <p id="eqTargetTitle" style="font-size: 0.9rem; color: var(--text-sub); margin-bottom: 16px; font-weight: bold; text-align: left;"></p>
+
+            <div class="eq-toggle-row">
+                <div class="eq-toggle-text">
+                    <span class="eq-toggle-title" data-i18n="Manage.eq_enable_song">この曲専用のカスタムイコライザを有効にする</span>
+                    <span class="eq-toggle-desc" data-i18n="Manage.eq_enable_song_desc">無効の場合は設定画面の共通イコライザ設定が使用されます</span>
+                </div>
+                <label class="toggle-switch">
+                    <input type="checkbox" id="toggleSongCustomEq">
+                    <span class="slider"></span>
+                </label>
+            </div>
+
+            <div id="songEqControlArea" class="eq-container disabled">
+                <div class="eq-top-controls">
+                    <div class="eq-field-group" style="flex: 1; min-width: 200px;">
+                        <label data-i18n="Manage.eq_preset_load">プリセット / アセットから読み込む</label>
+                        <div class="custom-select-wrapper" id="songEqAssetWrapper">
+                            <button type="button" class="custom-select-trigger" id="songEqAssetTrigger" style="width: 100%;">
+                                <span id="songEqAssetValue">Flat</span>
+                                <svg class="custom-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19.5 8.25l-7.5 7.5-7.5-7.5" /></svg>
+                            </button>
+                            <div class="custom-select-dropdown" id="songEqAssetDropdown" style="width: 100%; max-height: 260px; overflow-y: auto;"></div>
+                        </div>
+                    </div>
+
+                    <div class="eq-field-group" style="flex: 1; min-width: 200px;">
+                        <label for="songEqNameInput" data-i18n="Manage.eq_name_label">設定名 (任意)</label>
+                        <input type="text" id="songEqNameInput" class="bulk-input" data-i18n-placeholder="Manage.eq_name_ph" placeholder="例: Rock, ライブ用, カスタム" style="padding: 8px 12px; box-sizing: border-box;">
+                    </div>
+
+                    <div class="eq-field-group" style="align-self: flex-end;">
+                        <button type="button" id="btnResetSongEqFlat" class="btn-secondary" style="padding: 9px 14px; font-size: 0.85rem; white-space: nowrap;" data-i18n="Manage.eq_btn_reset_flat">Flat にリセット</button>
+                    </div>
+                </div>
+
+                <div class="eq-preamp-row">
+                    <div class="eq-toggle-text">
+                        <span class="eq-toggle-title" style="font-size: 0.92rem;" data-i18n="Settings.eq_preamp">プリアンプ (Preamp)</span>
+                        <span class="eq-toggle-desc" data-i18n="Settings.eq_preamp_desc">全体の音量ゲインを調整します</span>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 12px; width: 250px;">
+                        <input type="range" id="songEqPreampSlider" min="-12" max="12" step="0.5" value="0" class="eq-slider-horizontal" style="flex: 1;">
+                        <span id="songEqPreampValue" class="eq-val-badge">0.0 dB</span>
+                    </div>
+                </div>
+
+                <div class="eq-bands-layout" id="songEqBandsGrid"></div>
+            </div>
+
+            <div class="modal-buttons">
+                <button id="btnCancelEq" class="btn-cancel" data-i18n="Common.cancel">キャンセル</button>
+                <button id="btnSaveEq" class="btn-save" data-i18n="Manage.btn_apply_change">変更を適用</button>
+            </div>
+        </div>
+    </div>
+
     <!-- 一括変更モーダル -->
     <div id="bulkEditModal" class="modal-overlay">
-        <div class="modal-content bulk-modal" style="width: 950px; max-height: 90vh; overflow-y: auto; position: relative;">
+        <div class="modal-content bulk-modal" style="width: 1050px; max-height: 90vh; overflow-y: auto; position: relative;">
             <h3 data-i18n="Manage.bulk_modal_title">選択した曲を一括変更</h3>
             
-            <div class="bulk-main-layout" style="display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 32px; text-align: left;">
-                <div class="bulk-left-col">
-                    <h4 style="border-bottom: 2px solid rgba(128,128,128,0.2); padding-bottom: 6px; margin-top: 0; margin-bottom: 16px; font-weight: 700;" data-i18n="Manage.bulk_meta_title">メタデータの一括編集</h4>
-                    <div id="bulkFormContainer" class="bulk-form-container" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;"></div>
+            <div class="bulk-main-layout" style="display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 32px; text-align: left;">
+                <div class="bulk-left-col" style="display: flex; flex-direction: column; gap: 24px;">
+                    <div>
+                        <h4 style="border-bottom: 2px solid rgba(128,128,128,0.2); padding-bottom: 6px; margin-top: 0; margin-bottom: 16px; font-weight: 700;" data-i18n="Manage.bulk_meta_title">メタデータの一括編集</h4>
+                        <div id="bulkFormContainer" class="bulk-form-container" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0;"></div>
+                    </div>
+
+                    <div class="bulk-eq-section">
+                        <h4 style="border-bottom: 2px solid rgba(128,128,128,0.2); padding-bottom: 6px; margin-top: 0; margin-bottom: 12px; font-weight: 700;" data-i18n="Manage.bulk_eq_title">カスタムイコライザの一括編集</h4>
+                        
+                        <div class="source-selector" style="display: flex; flex-wrap: wrap; gap: 12px 16px; margin-bottom: 12px;">
+                            <label class="radio-label" style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 0.88rem; font-weight: bold; color: var(--text-main);">
+                                <input type="radio" name="bulkEqMode" value="keep" checked style="accent-color: var(--primary-color);">
+                                <span data-i18n="Manage.bulk_keep">設定を維持する（そのまま変更しない）</span>
+                            </label>
+                            <label class="radio-label" style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 0.88rem; font-weight: bold; color: var(--text-main);">
+                                <input type="radio" name="bulkEqMode" value="clear" style="accent-color: var(--primary-color);">
+                                <span data-i18n="Manage.bulk_eq_clear">カスタム設定を解除する（共通設定を使用）</span>
+                            </label>
+                            <label class="radio-label" style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 0.88rem; font-weight: bold; color: var(--text-main);">
+                                <input type="radio" name="bulkEqMode" value="overwrite" style="accent-color: var(--primary-color);">
+                                <span data-i18n="Manage.bulk_eq_overwrite">新しいカスタムイコライザで一括上書きする</span>
+                            </label>
+                        </div>
+
+                        <div id="bulkEqControlsArea" class="eq-container compact disabled">
+                            <div class="eq-top-controls" style="margin-bottom: 12px;">
+                                <div class="eq-field-group" style="flex: 1; min-width: 170px;">
+                                    <label data-i18n="Manage.eq_preset_load">プリセット / アセットから読み込む</label>
+                                    <div class="custom-select-wrapper" id="bulkEqAssetWrapper">
+                                        <button type="button" class="custom-select-trigger" id="bulkEqAssetTrigger" style="width: 100%;">
+                                            <span id="bulkEqAssetValue">Flat</span>
+                                            <svg class="custom-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19.5 8.25l-7.5 7.5-7.5-7.5" /></svg>
+                                        </button>
+                                        <div class="custom-select-dropdown" id="bulkEqAssetDropdown" style="width: 100%; max-height: 220px; overflow-y: auto;"></div>
+                                    </div>
+                                </div>
+
+                                <div class="eq-field-group" style="flex: 1; min-width: 170px;">
+                                    <label for="bulkEqNameInput" data-i18n="Manage.eq_name_label">設定名 (任意)</label>
+                                    <input type="text" id="bulkEqNameInput" class="bulk-input" data-i18n-placeholder="Manage.eq_name_ph" placeholder="例: Rock, ライブ用, カスタム" style="padding: 8px 10px; box-sizing: border-box;">
+                                </div>
+                            </div>
+
+                            <div class="eq-preamp-row" style="margin-bottom: 12px; padding-bottom: 10px;">
+                                <span style="font-size: 0.85rem; font-weight: 700; color: var(--text-main);" data-i18n="Settings.eq_preamp">プリアンプ (Preamp)</span>
+                                <div style="display: flex; align-items: center; gap: 10px; width: 210px;">
+                                    <input type="range" id="bulkEqPreampSlider" min="-12" max="12" step="0.5" value="0" class="eq-slider-horizontal" style="flex: 1;">
+                                    <span id="bulkEqPreampValue" class="eq-val-badge">0.0 dB</span>
+                                </div>
+                            </div>
+
+                            <div class="eq-bands-layout compact" id="bulkEqBandsGrid"></div>
+                        </div>
+                    </div>
                 </div>
                 
                 <div class="bulk-right-col" style="display: flex; flex-direction: column; gap: 24px;">
@@ -280,7 +395,7 @@
                             </label>
                         </div>
                         
-                        <textarea id="bulkEditLyricTextArea" data-i18n-placeholder="Manage.ph_lyric" placeholder="歌詞を入力..." style="width: 100%; height: 120px; background: var(--bg-color); color: var(--text-main); border: 1px solid rgba(128,128,128,0.2); border-radius: 8px; padding: 8px; font-size: 0.9rem; resize: vertical; outline: none; box-sizing: border-box;"></textarea>
+                        <textarea id="bulkEditLyricTextArea" data-i18n-placeholder="Manage.ph_lyric" placeholder="歌詞を入力..." style="width: 100%; height: 180px; background: var(--bg-color); color: var(--text-main); border: 1px solid rgba(128,128,128,0.2); border-radius: 8px; padding: 8px; font-size: 0.9rem; resize: vertical; outline: none; box-sizing: border-box;"></textarea>
                     </div>
                 </div>
             </div>

@@ -16,7 +16,10 @@ use tauri::{AppHandle, Emitter};
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::services::ServeDir;
 
-use crate::utils::{ensure_dir_writable, get_base_dir, join_rel_path, load_db, load_playlists_master};
+use crate::utils::{
+    ensure_dir_writable, get_base_dir, join_rel_path, load_db, load_playlists_master,
+    normalize_isrc, sanitize_custom_equalizer,
+};
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct PendingRequest {
@@ -215,6 +218,20 @@ async fn api_library(AxumState(state): AxumState<ServerState>, headers: HeaderMa
         let i_name = item.get("imageFilename").and_then(|v| v.as_str()).unwrap_or("").split(&['/', '\\'][..]).last().unwrap_or("").to_string();
         item.insert("url_music".into(), Value::String(if m_name.is_empty() { "".into() } else { format!("/mobile_music/{}", m_name) }));
         item.insert("url_image".into(), Value::String(if i_name.is_empty() { "".into() } else { format!("/mobile_image/{}", i_name) }));
+
+        let isrc_val = item
+            .get("isrc")
+            .and_then(|v| v.as_str())
+            .map(normalize_isrc)
+            .filter(|s| !s.is_empty())
+            .map(Value::String)
+            .unwrap_or(Value::Null);
+        item.insert("isrc".into(), isrc_val);
+
+        let custom_eq_val = sanitize_custom_equalizer(item.get("customEqualizer"))
+            .unwrap_or(Value::Null);
+        item.insert("customEqualizer".into(), custom_eq_val);
+
         item.remove("imageData");
         item.remove("streamUrl");
         response_data.push(item);

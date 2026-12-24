@@ -45,7 +45,7 @@ pub struct IntegrityReport {
     pub bin_status: BinCheckResult,
     pub uncalculated_lufs: Vec<UncalculatedLufsItem>,
     pub corrupted_userfiles: Vec<CorruptedFileItem>,
-    pub unexpected_userfiles: Vec<String>, // ★ userfiles内の不要ファイル一覧
+    pub unexpected_userfiles: Vec<String>,
     pub orphan_music_files: Vec<String>,
     pub orphan_image_files: Vec<String>,
     pub missing_music_files: Vec<String>,
@@ -107,6 +107,7 @@ pub async fn check_system_integrity(state: State<'_, AppState>) -> Result<Integr
             if abs_music_path.exists() && abs_music_path.extension().and_then(|e| e.to_str()).map(|e| e.to_lowercase()) == Some("mp3".to_string()) {
                 if let Ok(tag) = Tag::read_from_path(&abs_music_path) {
                     let song_title = song.get("title").and_then(|v| v.as_str()).unwrap_or("");
+                    let tag_isrc = tag.get("TSRC").and_then(|f| f.content().text()).unwrap_or("");
 
                     let checks = [
                         ("title", song.get("title").and_then(|v| v.as_str()).unwrap_or(""), tag.title().unwrap_or("")),
@@ -114,6 +115,7 @@ pub async fn check_system_integrity(state: State<'_, AppState>) -> Result<Integr
                         ("album", song.get("album").and_then(|v| v.as_str()).unwrap_or(""), tag.album().unwrap_or("")),
                         ("genre", song.get("genre").and_then(|v| v.as_str()).unwrap_or(""), tag.genre().unwrap_or("")),
                         ("album_artist", song.get("album_artist").and_then(|v| v.as_str()).unwrap_or(""), tag.album_artist().unwrap_or("")),
+                        ("isrc", song.get("isrc").and_then(|v| v.as_str()).unwrap_or(""), tag_isrc),
                     ];
 
                     for (field, db_val, tag_val) in checks {
@@ -355,7 +357,6 @@ pub async fn check_system_integrity(state: State<'_, AppState>) -> Result<Integr
                 for entry in entries.filter_map(|e| e.ok()) {
                     let path = entry.path();
                     if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-                        // OSの隠しファイルはスキップ
                         if name.starts_with('.') || name == "desktop.ini" || name == "Thumbs.db" {
                             continue;
                         }

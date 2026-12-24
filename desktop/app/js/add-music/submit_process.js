@@ -73,6 +73,15 @@ window.SubmitController = {
             const el = document.getElementById(`tag_${key}`);
             if (el) metaData[key] = el.value.trim();
         });
+
+        if (metaData.isrc !== undefined) {
+            const cleanIsrc = metaData.isrc.trim().replace(/-/g, '').toUpperCase();
+            if (cleanIsrc !== '' && !/^[A-Z0-9]{12}$/.test(cleanIsrc)) {
+                u.showAlert(window.i18n ? window.i18n.t('Manage.msg_invalid_isrc') : "ISRCは12桁の英数字で入力してください（空欄で削除）");
+                return;
+            }
+            metaData.isrc = cleanIsrc;
+        }
         
         const lyricEl = document.getElementById('lyric');
         metaData.lyric = lyricEl ? lyricEl.value.trim() : "";

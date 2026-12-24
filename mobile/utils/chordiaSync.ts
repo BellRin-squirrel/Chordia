@@ -285,8 +285,8 @@ const flushAllPendingSyncDataInternal = async (
 
       if (item.duration && item.duration > 0) {
         inFlightRecordIds.add(itemId);
-        const endStr = formatWorkSessionEndTime(item.date ? new Date(item.date) : new Date());
-        const timeStr = formatWorkDuration(item.duration);
+        const endStr = item.rawEnd || formatWorkSessionEndTime(item.date ? new Date(item.date) : new Date());
+        const timeStr = item.rawTime || formatWorkDuration(item.duration);
         try {
           const res = await sendRawSyncOperation('addWorkHistory', { SID: sid, end: endStr, time: timeStr }, 7000);
           if (!res.ok && res.serverRejected) {
@@ -324,6 +324,16 @@ const flushAllPendingSyncDataInternal = async (
 
       if (item.title || item.artist) {
         inFlightRecordIds.add(itemId);
+        // ★ 曲を再生した本来の日時（playedAt または date）を確実に抽出して送信
+        const playedDate = item.date
+          ? parseSyncDate(item.date)
+          : item.playedAt
+            ? new Date(item.playedAt)
+            : new Date();
+        const dateStr = item.date && !item.date.includes('T')
+          ? item.date
+          : formatWorkSessionEndTime(playedDate);
+
         try {
           const res = await sendRawSyncOperation(
             'addPlayHistory',
@@ -332,6 +342,8 @@ const flushAllPendingSyncDataInternal = async (
               title: item.title || 'Untitled',
               artist: item.artist || 'Unknown Artist',
               album: item.album || 'Unknown Album',
+              date: dateStr,
+              playedAt: playedDate.toISOString(),
             },
             7000
           );
@@ -437,10 +449,11 @@ export const recordPlayHistoryWithSync = async (song: {
   album?: string;
   localMusicUri?: string;
   localImageUri?: string;
-}): Promise<void> => {
+}, playedAtDate?: Date): Promise<void> => {
   if (!song) return;
 
-  const entryId = `play_${Date.now()}_${Math.random()}`;
+  const now = playedAtDate || new Date();
+  const entryId = `play_${now.getTime()}_${Math.random()}`;
   const newItem = {
     id: entryId,
     title: song.title || 'Untitled',
@@ -448,7 +461,8 @@ export const recordPlayHistoryWithSync = async (song: {
     album: song.album || 'Unknown Album',
     localMusicUri: song.localMusicUri,
     localImageUri: song.localImageUri,
-    playedAt: new Date().toISOString(),
+    playedAt: now.toISOString(),
+    date: formatWorkSessionEndTime(now),
   };
 
   await runWithStorageLock(async () => {
@@ -833,18 +847,25 @@ export const deleteWorkHistoryBatchApi = async (sid: string, itemsToDelete: Work
   return { success: deletedCount === itemsToDelete.length, deletedCount };
 };
 
-export const addPlayHistoryApi = async (sid: string, title: string, artist: string, album: string): Promise<void> => {
+export const addPlayHistoryApi = async (
+  sid: string,
+  title: string,
+  artist: string,
+  album: string,
+  date?: string
+): Promise<void> => {
+  const finalDate = date || formatWorkSessionEndTime(new Date());
   try {
     const response = await fetchWithTimeout(CHORDIA_SYNC_API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'HTTP_X_ACCESS_KEY': HTTP_X_ACCESS_KEY, 'X-ACCESS-KEY': HTTP_X_ACCESS_KEY },
-      body: JSON.stringify({ operation: 'addPlayHistory', SID: sid, title, artist, album }),
+      body: JSON.stringify({ operation: 'addPlayHistory', SID: sid, title, artist, album, date: finalDate }),
     }, 4000);
     const data = await response.json();
     if (data.error) throw new Error(data.error);
     void processOfflineQueue();
   } catch (e) {
-    await enqueueOfflineRequest('addPlayHistory', { SID: sid, title, artist, album });
+    await enqueueOfflineRequest('addPlayHistory', { SID: sid, title, artist, album, date: finalDate });
   }
 };
 

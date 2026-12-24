@@ -18,6 +18,49 @@ const APP_IDENTIFIER: &str = "com.bellrin.chordia";
 // ★ プログラムのバイナリ内に初期画像を直接埋め込む
 pub const DEFAULT_APP_ICON_BYTES: &[u8] = include_bytes!("../../../app/icon/Chordia.png");
 
+pub fn normalize_isrc(raw: &str) -> String {
+    raw.trim().replace('-', "").to_uppercase()
+}
+
+pub fn sanitize_custom_equalizer(val: Option<&Value>) -> Option<Value> {
+    let obj = val?.as_object()?;
+    let gains_arr = obj.get("gains")?.as_array()?;
+    if gains_arr.len() != 10 {
+        return None;
+    }
+
+    let mut clean_gains = Vec::with_capacity(10);
+    for g in gains_arr {
+        let num = g.as_f64()?;
+        if !num.is_finite() {
+            return None;
+        }
+        let clamped = (num.clamp(-12.0, 12.0) * 10.0).round() / 10.0;
+        clean_gains.push(Value::from(clamped));
+    }
+
+    let preamp_raw = obj.get("preamp").and_then(|v| v.as_f64()).unwrap_or(0.0);
+    let preamp = if preamp_raw.is_finite() {
+        (preamp_raw.clamp(-12.0, 12.0) * 10.0).round() / 10.0
+    } else {
+        0.0
+    };
+
+    let mut res = serde_json::Map::new();
+    if let Some(name) = obj
+        .get("name")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+    {
+        res.insert("name".to_string(), Value::String(name.to_string()));
+    }
+    res.insert("preamp".to_string(), Value::from(preamp));
+    res.insert("gains".to_string(), Value::Array(clean_gains));
+
+    Some(Value::Object(res))
+}
+
 fn is_per_user_install_dir(dir: &Path) -> bool {
     let dir_lower = dir.to_string_lossy().to_lowercase();
     #[cfg(target_os = "windows")]
@@ -478,6 +521,12 @@ pub fn update_mp3_tags_from_song_map(song: &serde_json::Map<String, Value>) {
     if let Some(v) = song.get("composer").and_then(|v| v.as_str()) {
         if !v.is_empty() { tag.set_text("TCOM", v); } else { tag.remove("TCOM"); }
     }
+    let clean_isrc = song.get("isrc").and_then(|v| v.as_str()).map(normalize_isrc).unwrap_or_default();
+    if !clean_isrc.is_empty() {
+        tag.set_text("TSRC", &clean_isrc);
+    } else {
+        tag.remove("TSRC");
+    }
     if let Some(v) = song.get("comment").and_then(|v| v.as_str()) {
         tag.remove("COMM");
         if !v.is_empty() {
@@ -577,7 +626,7 @@ pub fn force_save_as_png(image_bytes: &[u8], target_path: &std::path::PathBuf) -
 
 pub fn match_search(item: &serde_json::Map<String, Value>, query: &str) -> bool {
     let q = query.to_lowercase();
-    ["title", "artist", "album", "genre", "year", "composer"].iter().any(|k| {
+    ["title", "artist", "album", "genre", "year", "composer", "isrc"].iter().any(|k| {
         item.get(*k).and_then(|v| v.as_str()).map(|s| s.to_lowercase().contains(&q)).unwrap_or(false)
     })
 }

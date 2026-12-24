@@ -13,6 +13,29 @@ pub fn get_app_settings() -> AppSettings {
     let get_str = |s, k, d: &str| conf.section(Some(s)).and_then(|sec| sec.get(k)).unwrap_or(d).to_string();
     let get_int = |s, k, d| conf.section(Some(s)).and_then(|sec| sec.get(k)).and_then(|v| v.parse().ok()).unwrap_or(d);
 
+    let active_tags_str = get_str("Tags", "active_tags", "title,artist,album,genre,track,isrc");
+    let mut active_tags: Vec<String> = active_tags_str
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+
+    let isrc_migrated = get_bool("Tags", "isrc_migrated", false);
+    if !isrc_migrated {
+        if !active_tags.iter().any(|t| t == "isrc") {
+            active_tags.push("isrc".to_string());
+        }
+        if path.exists() {
+            let mut write_conf = conf.clone();
+            write_conf
+                .with_section(Some("Tags"))
+                .set("active_tags", active_tags.join(","))
+                .set("isrc_migrated", "true");
+            ensure_file_writable(&path);
+            let _ = write_conf.write_to_file(&path);
+        }
+    }
+
     AppSettings {
         items_per_page: get_int("Database", "items_per_page", 50),
         open_player_new_window: get_bool("Database", "open_player_new_window", false),
@@ -20,7 +43,7 @@ pub fn get_app_settings() -> AppSettings {
         open_extensions_new_window: get_bool("Database", "open_extensions_new_window", false),
         open_add_music_new_window: get_bool("Database", "open_add_music_new_window", false),
         open_settings_new_window: get_bool("Database", "open_settings_new_window", false),
-        default_window_size: get_str("General", "default_window_size", "large"), // ★ 追加
+        default_window_size: get_str("General", "default_window_size", "large"),
         lazy_load_playlists: false,
         primary_color: get_str("Theme", "primary_color", "#4f46e5"),
         background_color: get_str("Theme", "background_color", "#f3f4f6"),
@@ -28,8 +51,12 @@ pub fn get_app_settings() -> AppSettings {
         text_color: get_str("Theme", "text_color", "#1f2937"),
         theme_mode: get_str("Theme", "theme_mode", "light"),
         language: get_str("General", "language", "Japanese.ini"),
-        active_tags: get_str("Tags", "active_tags", "title,artist,album,genre,track").split(',').map(|s| s.trim().to_string()).collect(),
-        player_visible_tags: get_str("Tags", "player_visible_tags", "title,artist,album,track").split(',').map(|s| s.trim().to_string()).collect(),
+        active_tags,
+        player_visible_tags: get_str("Tags", "player_visible_tags", "title,artist,album,track")
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect(),
         normalize_volume: get_bool("Player", "normalize_volume", false),
     }
 }
@@ -54,7 +81,7 @@ pub fn save_app_settings(settings: AppSettings) -> bool {
 
     conf.with_section(Some("General"))
         .set("language", settings.language)
-        .set("default_window_size", settings.default_window_size); // ★ 追加
+        .set("default_window_size", settings.default_window_size);
     
     conf.with_section(Some("Theme"))
         .set("primary_color", settings.primary_color)
@@ -65,7 +92,8 @@ pub fn save_app_settings(settings: AppSettings) -> bool {
         
     conf.with_section(Some("Tags"))
         .set("active_tags", settings.active_tags.join(","))
-        .set("player_visible_tags", settings.player_visible_tags.join(","));
+        .set("player_visible_tags", settings.player_visible_tags.join(","))
+        .set("isrc_migrated", "true");
 
     conf.with_section(Some("Player"))
         .set("normalize_volume", settings.normalize_volume.to_string());

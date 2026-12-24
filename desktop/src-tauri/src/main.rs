@@ -340,6 +340,7 @@ fn main() {
             library::query::get_library_chunk, 
             library::query::get_common_values_for_selected, 
             library::mutate::update_song_by_id, 
+            library::mutate::update_song_custom_equalizer_by_id,
             library::mutate::update_song_artwork_by_id, 
             library::mutate::delete_song_by_id, 
             library::mutate::update_multiple_songs, 

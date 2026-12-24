@@ -901,6 +901,7 @@
                 { key: 'year', label: (window.i18n && window.i18n.t) ? window.i18n.t('Tags.year') : '年/日付' },
                 { key: 'bpm', label: (window.i18n && window.i18n.t) ? window.i18n.t('Tags.bpm') : 'BPM' },
                 { key: 'composer', label: (window.i18n && window.i18n.t) ? window.i18n.t('Tags.composer') : '作曲者' },
+                { key: 'isrc', label: (window.i18n && window.i18n.t) ? window.i18n.t('Tags.isrc') : 'ISRC' },
                 { key: 'duration', label: (window.i18n && window.i18n.t) ? window.i18n.t('Manage.th_time') : '時間' },
                 { key: 'musicFilename', label: (window.i18n && window.i18n.t) ? window.i18n.t('Integrity.th_file') : 'ファイルパス' }
             ];

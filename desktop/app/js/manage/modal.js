@@ -3,7 +3,42 @@
     const u = window.ManageUtils;
     const invoke = window.__TAURI__.core ? window.__TAURI__.core.invoke : window.__TAURI__.tauri.invoke;
 
+    const EQ_FREQS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+    const EQ_FREQ_LABELS = ['32 Hz', '64 Hz', '125 Hz', '250 Hz', '500 Hz', '1 kHz', '2 kHz', '4 kHz', '8 kHz', '16 kHz'];
+    const EQ_PRESETS = [
+        { id: "flat", name: "Flat", gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], preamp: 0 },
+        { id: "rock", name: "Rock", gains: [4.5, 3.0, 1.5, 0, -1.5, -1.0, 1.0, 2.5, 4.0, 4.5], preamp: -1.5 },
+        { id: "pop", name: "Pop", gains: [-1.0, 1.0, 2.5, 3.5, 3.0, 1.0, -1.0, -1.5, 1.5, 2.5], preamp: -1.0 },
+        { id: "bass_boost", name: "Bass Boost", gains: [6.0, 5.0, 4.0, 2.5, 1.0, 0, 0, 0, 0, 0], preamp: -3.0 },
+        { id: "vocal", name: "Vocal / Podcast", gains: [-3.0, -2.0, -1.0, 1.5, 3.5, 4.0, 3.0, 1.5, 0, -1.5], preamp: -1.0 },
+        { id: "acoustic_jazz", name: "Acoustic & Jazz", gains: [3.0, 2.5, 1.5, 1.0, 1.5, 1.5, 2.0, 2.5, 3.0, 3.0], preamp: -1.0 },
+        { id: "electronic", name: "Electronic", gains: [5.0, 4.0, 2.0, 0, -2.0, 1.5, 2.0, 3.0, 4.5, 5.0], preamp: -2.5 },
+        { id: "treble_boost", name: "Treble Boost", gains: [0, 0, 0, 0, 0, 1.0, 2.5, 4.0, 5.5, 6.0], preamp: -2.0 },
+        { id: "night_mode", name: "Night Mode", gains: [-4.0, -3.0, -2.0, 0, 1.0, 1.0, 1.0, 0, -2.0, -3.5], preamp: 0 }
+    ];
+
+    window.ManageEqShared = {
+        EQ_FREQS,
+        EQ_FREQ_LABELS,
+        EQ_PRESETS,
+        getCustomAssets: function() {
+            try {
+                return JSON.parse(localStorage.getItem('chordia_custom_eq_assets') || '{}') || {};
+            } catch(e) {
+                return {};
+            }
+        }
+    };
+
     window.ModalController = {
+        songEqState: {
+            enabled: false,
+            name: "",
+            preamp: 0,
+            gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            selectedAssetLabel: "Flat"
+        },
+
         init: function() {
             document.getElementById('btnCancelLyric').onclick = () => document.getElementById('lyricModal').classList.remove('show');
             document.getElementById('btnCloseLyricModalX').onclick = () => document.getElementById('lyricModal').classList.remove('show');
@@ -172,8 +207,300 @@
                 }
             };
 
+            this.initEqModal();
+
             if (window.AdvancedSearchController) window.AdvancedSearchController.init();
             if (window.BulkEditController) window.BulkEditController.init();
+        },
+
+        initEqModal: function() {
+            const modal = document.getElementById('eqModal');
+            if (!modal) return;
+
+            const closeEqModal = () => modal.classList.remove('show');
+            const btnCloseX = document.getElementById('btnCloseEqModalX');
+            const btnCancel = document.getElementById('btnCancelEq');
+            if (btnCloseX) btnCloseX.onclick = closeEqModal;
+            if (btnCancel) btnCancel.onclick = closeEqModal;
+
+            const bandsGrid = document.getElementById('songEqBandsGrid');
+            if (bandsGrid) {
+                bandsGrid.innerHTML = '';
+                EQ_FREQS.forEach((_, idx) => {
+                    const row = document.createElement('div');
+                    row.className = 'eq-band-row';
+                    row.innerHTML = `
+                        <span class="eq-band-label">${EQ_FREQ_LABELS[idx]}</span>
+                        <div class="eq-slider-horizontal-wrap">
+                            <input type="range" class="eq-slider-horizontal" id="songEqSlider_${idx}" min="-12" max="12" step="0.5" value="0">
+                        </div>
+                        <span class="eq-val-badge" id="songEqGainVal_${idx}">0.0 dB</span>
+                    `;
+                    bandsGrid.appendChild(row);
+                });
+            }
+
+            const toggleEl = document.getElementById('toggleSongCustomEq');
+            if (toggleEl) {
+                toggleEl.addEventListener('change', (e) => {
+                    this.songEqState.enabled = e.target.checked;
+                    this.updateSongEqUI();
+                });
+            }
+
+            const nameInput = document.getElementById('songEqNameInput');
+            if (nameInput) {
+                nameInput.addEventListener('input', (e) => {
+                    this.songEqState.name = e.target.value;
+                });
+            }
+
+            const preampSlider = document.getElementById('songEqPreampSlider');
+            if (preampSlider) {
+                preampSlider.addEventListener('input', (e) => {
+                    const val = parseFloat(e.target.value) || 0;
+                    this.songEqState.preamp = val;
+                    this.markSongEqManualEdit();
+                    this.updateSongEqUI();
+                });
+            }
+
+            EQ_FREQS.forEach((_, idx) => {
+                const slider = document.getElementById(`songEqSlider_${idx}`);
+                if (slider) {
+                    slider.addEventListener('input', (e) => {
+                        const val = parseFloat(e.target.value) || 0;
+                        this.songEqState.gains[idx] = val;
+                        this.markSongEqManualEdit();
+                        this.updateSongEqUI();
+                    });
+                }
+            });
+
+            const btnReset = document.getElementById('btnResetSongEqFlat');
+            if (btnReset) {
+                btnReset.onclick = () => {
+                    this.applyPresetToSongEq("Flat", 0, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+                };
+            }
+
+            const trigger = document.getElementById('songEqAssetTrigger');
+            const dropdown = document.getElementById('songEqAssetDropdown');
+            if (trigger && dropdown) {
+                trigger.onclick = (e) => {
+                    e.stopPropagation();
+                    dropdown.classList.toggle('show');
+                };
+                document.addEventListener('click', (e) => {
+                    if (!e.target.closest('#songEqAssetWrapper')) {
+                        dropdown.classList.remove('show');
+                    }
+                });
+            }
+
+            const btnSave = document.getElementById('btnSaveEq');
+            if (btnSave) {
+                btnSave.onclick = async () => {
+                    const item = s.libraryData[s.editingIndex];
+                    if (!item) return;
+
+                    const origText = btnSave.textContent;
+                    btnSave.disabled = true;
+                    btnSave.textContent = window.i18n ? window.i18n.t('Common.loading') : "適用中...";
+
+                    let eqPayload = null;
+                    if (this.songEqState.enabled) {
+                        const cleanName = (this.songEqState.name || "").trim();
+                        eqPayload = {
+                            preamp: Number(this.songEqState.preamp) || 0,
+                            gains: this.songEqState.gains.map(g => Number(g) || 0)
+                        };
+                        if (cleanName) {
+                            eqPayload.name = cleanName;
+                        }
+                    }
+
+                    try {
+                        const success = await invoke("update_song_custom_equalizer_by_id", {
+                            musicFilename: item.musicFilename,
+                            customEqualizer: eqPayload
+                        });
+                        if (success) {
+                            if (eqPayload) {
+                                item.customEqualizer = eqPayload;
+                            } else {
+                                delete item.customEqualizer;
+                            }
+                            localStorage.setItem('chordia_song_eq_update', JSON.stringify({
+                                ts: Date.now(),
+                                filenames: [item.musicFilename],
+                                customEqualizer: eqPayload
+                            }));
+                            u.showToast(window.i18n ? window.i18n.t('Manage.msg_eq_saved') : "カスタムイコライザを保存しました", false);
+                            closeEqModal();
+                            window.TableController.renderTable();
+                        } else {
+                            u.showToast(window.i18n ? window.i18n.t('Manage.msg_db_update_failed') : "DB更新に失敗しました", true);
+                        }
+                    } catch(err) {
+                        console.error("Save customEqualizer error:", err);
+                        u.showToast(window.i18n ? window.i18n.t('Manage.msg_db_update_failed') : "DB更新に失敗しました", true);
+                    } finally {
+                        btnSave.disabled = false;
+                        btnSave.textContent = origText;
+                    }
+                };
+            }
+        },
+
+        markSongEqManualEdit: function() {
+            const customAssets = window.ManageEqShared.getCustomAssets();
+            const currentName = (this.songEqState.name || "").trim();
+            const isPresetName = EQ_PRESETS.some(p => p.name === currentName) || Boolean(customAssets[currentName]);
+            if (isPresetName) {
+                this.songEqState.name = "Custom";
+            }
+            this.songEqState.selectedAssetLabel = window.i18n ? window.i18n.t('Settings.eq_editing') : "Custom (編集中)";
+            this.rebuildSongEqAssetDropdown();
+        },
+
+        applyPresetToSongEq: function(name, preamp, gains) {
+            this.songEqState.name = name;
+            this.songEqState.preamp = Number(preamp) || 0;
+            this.songEqState.gains = gains.map(g => Number(g) || 0);
+            this.songEqState.selectedAssetLabel = name;
+            this.rebuildSongEqAssetDropdown();
+            this.updateSongEqUI();
+        },
+
+        rebuildSongEqAssetDropdown: function() {
+            const dropdown = document.getElementById('songEqAssetDropdown');
+            const displayVal = document.getElementById('songEqAssetValue');
+            if (!dropdown) return;
+
+            dropdown.innerHTML = '';
+            const customAssets = window.ManageEqShared.getCustomAssets();
+
+            const presetHeader = document.createElement('div');
+            presetHeader.className = 'custom-group-header';
+            presetHeader.textContent = window.i18n ? window.i18n.t('Settings.eq_group_preset') : 'プリセット';
+            dropdown.appendChild(presetHeader);
+
+            EQ_PRESETS.forEach(p => {
+                const item = document.createElement('div');
+                const isActive = (this.songEqState.selectedAssetLabel === p.name);
+                item.className = 'custom-option' + (isActive ? ' active' : '');
+                item.innerHTML = `
+                    <svg class="custom-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                        <path d="M4.5 12.75l6 6 9-13.5" />
+                    </svg>
+                    <span>${u.escapeHtml(p.name)}</span>
+                `;
+                item.onclick = (e) => {
+                    e.stopPropagation();
+                    dropdown.classList.remove('show');
+                    this.applyPresetToSongEq(p.name, p.preamp, p.gains);
+                };
+                dropdown.appendChild(item);
+            });
+
+            const customNames = Object.keys(customAssets);
+            if (customNames.length > 0) {
+                const customHeader = document.createElement('div');
+                customHeader.className = 'custom-group-header';
+                customHeader.textContent = window.i18n ? window.i18n.t('Settings.eq_group_custom') : 'カスタムアセット';
+                dropdown.appendChild(customHeader);
+
+                customNames.forEach(assetName => {
+                    const data = customAssets[assetName];
+                    const item = document.createElement('div');
+                    const isActive = (this.songEqState.selectedAssetLabel === assetName);
+                    item.className = 'custom-option' + (isActive ? ' active' : '');
+                    item.innerHTML = `
+                        <svg class="custom-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                            <path d="M4.5 12.75l6 6 9-13.5" />
+                        </svg>
+                        <span>${u.escapeHtml(assetName)}</span>
+                    `;
+                    item.onclick = (e) => {
+                        e.stopPropagation();
+                        dropdown.classList.remove('show');
+                        if (data && Array.isArray(data.gains) && data.gains.length === 10) {
+                            this.applyPresetToSongEq(assetName, data.preamp, data.gains);
+                        }
+                    };
+                    dropdown.appendChild(item);
+                });
+            }
+
+            if (displayVal) {
+                displayVal.textContent = this.songEqState.selectedAssetLabel || "Custom";
+            }
+        },
+
+        updateSongEqUI: function() {
+            const toggleEl = document.getElementById('toggleSongCustomEq');
+            const controlArea = document.getElementById('songEqControlArea');
+            const nameInput = document.getElementById('songEqNameInput');
+            const preampSlider = document.getElementById('songEqPreampSlider');
+            const preampBadge = document.getElementById('songEqPreampValue');
+
+            if (toggleEl) toggleEl.checked = this.songEqState.enabled;
+            if (controlArea) controlArea.classList.toggle('disabled', !this.songEqState.enabled);
+            if (nameInput && nameInput.value !== this.songEqState.name) {
+                nameInput.value = this.songEqState.name || "";
+            }
+
+            const pVal = Number(this.songEqState.preamp) || 0;
+            if (preampSlider) preampSlider.value = pVal;
+            if (preampBadge) {
+                const sign = pVal > 0 ? '+' : '';
+                preampBadge.textContent = `${sign}${pVal.toFixed(1)} dB`;
+            }
+
+            EQ_FREQS.forEach((_, idx) => {
+                const slider = document.getElementById(`songEqSlider_${idx}`);
+                const badge = document.getElementById(`songEqGainVal_${idx}`);
+                const gVal = Number(this.songEqState.gains[idx]) || 0;
+                if (slider) slider.value = gVal;
+                if (badge) {
+                    const sign = gVal > 0 ? '+' : '';
+                    badge.textContent = `${sign}${gVal.toFixed(1)} dB`;
+                }
+            });
+        },
+
+        openEqModal: function(index) {
+            s.editingIndex = index;
+            const item = s.libraryData[index];
+            if (!item) return;
+
+            const targetTitle = document.getElementById('eqTargetTitle');
+            if (targetTitle) {
+                targetTitle.textContent = `${item.title || 'Unknown'} / ${item.artist || 'Unknown'}`;
+            }
+
+            const eq = (item.customEqualizer && Array.isArray(item.customEqualizer.gains) && item.customEqualizer.gains.length === 10)
+                ? item.customEqualizer
+                : null;
+
+            if (eq) {
+                this.songEqState.enabled = true;
+                this.songEqState.name = eq.name || "";
+                this.songEqState.preamp = Number(eq.preamp) || 0;
+                this.songEqState.gains = eq.gains.map(g => Number(g) || 0);
+                this.songEqState.selectedAssetLabel = eq.name || (window.i18n ? window.i18n.t('Settings.eq_editing') : "Custom");
+            } else {
+                this.songEqState.enabled = false;
+                this.songEqState.name = "Flat";
+                this.songEqState.preamp = 0;
+                this.songEqState.gains = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+                this.songEqState.selectedAssetLabel = "Flat";
+            }
+
+            this.rebuildSongEqAssetDropdown();
+            this.updateSongEqUI();
+            document.getElementById('eqModal').classList.add('show');
         },
 
         openBulkEditModal: function() {
