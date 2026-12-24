@@ -21,13 +21,14 @@
         ],
         "ITSAppUsesNonExemptEncryption": false,
         "NSAppTransportSecurity": {
-          "NSAllowsArbitraryLoads": true
+          "NSAllowsArbitraryLoads": true,
+          "NSAllowsLocalNetworking": true
         },
         "NSLocalNetworkUsageDescription": "Desktop版の音楽ライブラリと同期するためにローカルネットワークを使用します。",
         "NSCameraUsageDescription": "カバー写真の撮影やDesktop版Chordiaとの接続用QRコードスキャンに使用します。",
         "NSPhotoLibraryUsageDescription": "プレイリストのカバー画像を選択するために写真ライブラリを使用します。",
         "NSBonjourServices": [
-          "_http._tcp."
+          "_http._tcp"
         ],
         "AVAudioDefaultSpeakerAmbient": false,
         "MusicHapticsSupported": true

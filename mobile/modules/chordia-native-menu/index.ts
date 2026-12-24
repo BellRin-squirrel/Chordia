@@ -6,6 +6,8 @@ export type { NativeMenuButtonProps, NativeMenuItem } from './src/NativeMenuButt
 export { default as NativeContextMenu } from './src/NativeContextMenu';
 export type { NativeContextMenuProps } from './src/NativeContextMenu.ios';
 
+export type LocalNetworkPermissionStatus = 'granted' | 'denied' | 'inactive' | 'unknown';
+
 type NativeTextPromptOptions = {
   title: string;
   message?: string;
@@ -13,6 +15,21 @@ type NativeTextPromptOptions = {
   defaultValue?: string;
   confirmTitle: string;
   cancelTitle: string;
+};
+
+export const requestLocalNetworkPermission = async (): Promise<LocalNetworkPermissionStatus> => {
+  if (Platform.OS !== 'ios') return 'granted';
+  const mod = requireOptionalNativeModule<any>('ChordiaNativeMenu');
+  if (!mod?.requestLocalNetworkPermission) return 'unknown';
+  try {
+    const res = await mod.requestLocalNetworkPermission();
+    if (res === 'granted' || res === 'denied' || res === 'inactive') {
+      return res;
+    }
+    return 'unknown';
+  } catch (e) {
+    return 'unknown';
+  }
 };
 
 export const showNativeTextPrompt = async (

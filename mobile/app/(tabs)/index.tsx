@@ -14,6 +14,7 @@ import TrackPlayer from 'react-native-track-player';
 import { useAudioPlayer } from '../../hooks/useAudioPlayer';
 import { useLibraryData } from '../../hooks/useLibraryData';
 import { useSync } from '../../hooks/useSync';
+import { requestLocalNetworkPermission } from '../../modules/chordia-native-menu';
 
 import { FocusScreen } from '../../components/FocusScreen';
 import { FullScreenPlayer } from '../../components/FullScreenPlayer';
@@ -66,6 +67,8 @@ const AppContent = () => {
 
   const [customAlert, setCustomAlert] = useState<{title: string, message?: string, buttons?: any[]} | null>(null);
   const miniPlayerRef = useRef<ViewInstance>(null);
+  const initialPermissionsHandledRef = useRef(false);
+  const isRequestingPermissionsRef = useRef(false);
 
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -374,34 +377,64 @@ const AppContent = () => {
   }, [activeTab, language]);
 
   useEffect(() => {
-    const requestInitialPermissions = async () => {
-      try {
-        if (Platform.OS === 'ios') {
-          try {
-            const localIp = await Network.getIpAddressAsync();
-            if (localIp && (localIp.startsWith('192.168.') || localIp.startsWith('10.') || localIp.startsWith('172.'))) {
-              const parts = localIp.split('.');
-              const gatewayIp = `${parts[0]}.${parts[1]}.${parts[2]}.1`;
-              const controller = new AbortController();
-              const tid = setTimeout(() => controller.abort(), 1000);
-              
-              await fetch(`http://${gatewayIp}:80`, { signal: controller.signal }).catch(() => {});
-              clearTimeout(tid);
-            }
-          } catch (e) {}
+    if (isLanguageSelected !== true) return;
+    let cancelled = false;
 
-          await new Promise(r => setTimeout(r, 600));
+    const runInitialPermissions = async () => {
+      if (cancelled || initialPermissionsHandledRef.current || isRequestingPermissionsRef.current) {
+        return;
+      }
+      if (AppState.currentState !== 'active') {
+        return;
+      }
+
+      isRequestingPermissionsRef.current = true;
+      try {
+        await new Promise(r => setTimeout(r, 450));
+        if (cancelled || AppState.currentState !== 'active') {
+          return;
         }
 
-        const { status } = await Camera.requestCameraPermissionsAsync();
-        console.log('[Initial Permissions] Camera Status:', status);
+        if (Platform.OS === 'ios') {
+          const localNetStatus = await requestLocalNetworkPermission();
+          console.log('[Initial Permissions] Local Network Status:', localNetStatus);
+          if (localNetStatus === 'inactive') {
+            return;
+          }
+          await new Promise(r => setTimeout(r, 500));
+        }
+
+        if (cancelled || AppState.currentState !== 'active') {
+          return;
+        }
+
+        initialPermissionsHandledRef.current = true;
+
+        const currentCam = await Camera.getCameraPermissionsAsync();
+        if (currentCam.status === 'undetermined') {
+          const { status } = await Camera.requestCameraPermissionsAsync();
+          console.log('[Initial Permissions] Camera Status:', status);
+        }
       } catch (e) {
         console.warn('[Initial Permissions] Error:', e);
+      } finally {
+        isRequestingPermissionsRef.current = false;
       }
     };
 
-    requestInitialPermissions();
-  }, []);
+    void runInitialPermissions();
+
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active' && !initialPermissionsHandledRef.current) {
+        void runInitialPermissions();
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      sub.remove();
+    };
+  }, [isLanguageSelected]);
 
   useEffect(() => {
     const originalAlert = Alert.alert;
@@ -598,7 +631,7 @@ const AppContent = () => {
               }
             ]}>
               <View ref={miniPlayerRef} collapsable={false} style={{ width: '100%' }}>
-                                <MiniPlayer
+                <MiniPlayer
                   currentSong={currentSong}
                   isPlaying={isPlaying}
                   dynamicStyles={actualDynamicStyles}

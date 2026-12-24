@@ -558,4 +558,8 @@ export const en: Record<string, string> = {
   custom_eq_adjust_toggle: 'Fine-tune Frequencies',
   custom_eq_clear_btn: 'Clear Custom EQ',
   equalizer_priority_note: 'Note: When the equalizer is disabled, no equalizer is applied even if a song has a custom equalizer.\nWhen enabled, songs with a custom equalizer will prioritize it, while other songs use the preset or settings selected here.',
+
+  sync_local_network_denied_title: 'Local Network Permission Required',
+  sync_local_network_denied_desc: 'To sync with your PC over LAN, please allow Chordia to access the Local Network in your device Settings.',
+  open_settings_btn: 'Open Settings',
 };

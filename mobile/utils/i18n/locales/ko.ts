@@ -558,4 +558,8 @@ export const ko: Record<string, string> = {
   custom_eq_adjust_toggle: '주파수 세부 조정',
   custom_eq_clear_btn: '사용자 지정 EQ 해제',
   equalizer_priority_note: '※ 이퀄라이저가 꺼져 있으면 곡별 사용자 지정 이퀄라이저가 설정되어 있어도 적용되지 않습니다.\n켜져 있는 경우 사용자 지정 이퀄라이저가 있는 곡은 해당 설정을 우선 적용하며, 없는 곡은 여기에서 선택한 프리셋/설정을 사용합니다.',
+
+  sync_local_network_denied_title: '로컬 네트워크 권한 필요',
+  sync_local_network_denied_desc: 'PC와 LAN 동기화를 하려면 기기의 "설정"에서 Chordia의 "로컬 네트워크" 접근을 허용해 주세요.',
+  open_settings_btn: '설정 열기',
 };

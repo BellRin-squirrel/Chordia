@@ -1,5 +1,224 @@
+import Darwin
 import ExpoModulesCore
+import Network
 import UIKit
+
+private final class ChordiaLocalNetworkPermissionRequester {
+  static let shared = ChordiaLocalNetworkPermissionRequester()
+
+  private var isRequesting = false
+  private var callbacks: [(String) -> Void] = []
+  private var browser: NWBrowser?
+  private var timeoutWorkItem: DispatchWorkItem?
+  private var readyGraceWorkItem: DispatchWorkItem?
+  private var resignObserver: NSObjectProtocol?
+  private var activeObserver: NSObjectProtocol?
+  private var sawResignActive = false
+
+  private init() {}
+
+  func request(completion: @escaping (String) -> Void) {
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self else {
+        completion("unknown")
+        return
+      }
+
+      if UIApplication.shared.applicationState != .active {
+        completion("inactive")
+        return
+      }
+
+      self.callbacks.append(completion)
+      if self.isRequesting {
+        return
+      }
+
+      self.isRequesting = true
+      self.sawResignActive = false
+      self.startDiscovery()
+    }
+  }
+
+  private func startDiscovery() {
+    DispatchQueue.global(qos: .utility).async {
+      self.triggerUDPSockets()
+    }
+
+    resignObserver = NotificationCenter.default.addObserver(
+      forName: UIApplication.willResignActiveNotification,
+      object: nil,
+      queue: .main
+    ) { [weak self] _ in
+      guard let self = self, self.isRequesting else { return }
+      self.sawResignActive = true
+      self.readyGraceWorkItem?.cancel()
+      self.readyGraceWorkItem = nil
+      self.scheduleTimeout(seconds: 30.0)
+    }
+
+    activeObserver = NotificationCenter.default.addObserver(
+      forName: UIApplication.didBecomeActiveNotification,
+      object: nil,
+      queue: .main
+    ) { [weak self] _ in
+      guard let self = self, self.isRequesting, self.sawResignActive else { return }
+      self.scheduleTimeout(seconds: 1.5)
+    }
+
+    let params = NWParameters()
+    params.includePeerToPeer = true
+    let newBrowser = NWBrowser(for: .bonjour(type: "_http._tcp", domain: nil), using: params)
+    browser = newBrowser
+
+    newBrowser.stateUpdateHandler = { [weak self] state in
+      guard let self = self, self.isRequesting else { return }
+
+      switch state {
+      case .ready:
+        if self.sawResignActive && UIApplication.shared.applicationState == .active {
+          self.finish(status: "granted")
+          return
+        }
+        self.readyGraceWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+          guard let self = self, self.isRequesting else { return }
+          if UIApplication.shared.applicationState == .active && !self.sawResignActive {
+            self.finish(status: "granted")
+          }
+        }
+        self.readyGraceWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+
+      case .waiting(let error):
+        if case .dns(let dnsErr) = error, dnsErr == -65570 {
+          self.finish(status: "denied")
+        }
+
+      case .failed(let error):
+        if case .dns(let dnsErr) = error, dnsErr == -65570 {
+          self.finish(status: "denied")
+        } else {
+          self.finish(status: "unknown")
+        }
+
+      default:
+        break
+      }
+    }
+
+    scheduleTimeout(seconds: 2.0)
+    newBrowser.start(queue: .main)
+  }
+
+  private func scheduleTimeout(seconds: TimeInterval) {
+    timeoutWorkItem?.cancel()
+    let work = DispatchWorkItem { [weak self] in
+      guard let self = self, self.isRequesting else { return }
+      self.finish(status: "unknown")
+    }
+    timeoutWorkItem = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+  }
+
+  private func finish(status: String) {
+    guard isRequesting else { return }
+    isRequesting = false
+
+    timeoutWorkItem?.cancel()
+    timeoutWorkItem = nil
+    readyGraceWorkItem?.cancel()
+    readyGraceWorkItem = nil
+
+    if let obs = resignObserver {
+      NotificationCenter.default.removeObserver(obs)
+      resignObserver = nil
+    }
+    if let obs = activeObserver {
+      NotificationCenter.default.removeObserver(obs)
+      activeObserver = nil
+    }
+
+    browser?.stateUpdateHandler = nil
+    browser?.cancel()
+    browser = nil
+
+    let pending = callbacks
+    callbacks.removeAll()
+    pending.forEach { $0(status) }
+  }
+
+  private func triggerUDPSockets() {
+    var mcastSin = sockaddr_in()
+    mcastSin.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+    mcastSin.sin_family = sa_family_t(AF_INET)
+    mcastSin.sin_port = in_port_t(5353).bigEndian
+    mcastSin.sin_addr.s_addr = inet_addr("224.0.0.251")
+    let mcastFd = Darwin.socket(AF_INET, SOCK_DGRAM, 0)
+    if mcastFd >= 0 {
+      withUnsafePointer(to: &mcastSin) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { saPtr in
+          _ = Darwin.connect(mcastFd, saPtr, socklen_t(MemoryLayout<sockaddr_in>.size))
+        }
+      }
+      Darwin.close(mcastFd)
+    }
+
+    var ifaddr: UnsafeMutablePointer<ifaddrs>?
+    guard getifaddrs(&ifaddr) == 0, let firstAddr = ifaddr else { return }
+    defer { freeifaddrs(ifaddr) }
+
+    var ptr: UnsafeMutablePointer<ifaddrs>? = firstAddr
+    while let current = ptr {
+      let flags = Int32(current.pointee.ifa_flags)
+      let isUp = (flags & IFF_UP) != 0
+      let isLoopback = (flags & IFF_LOOPBACK) != 0
+
+      if isUp && !isLoopback, let addr = current.pointee.ifa_addr {
+        let family = addr.pointee.sa_family
+        if family == UInt8(AF_INET) {
+          var sin = addr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee }
+          let ipVal = UInt32(bigEndian: sin.sin_addr.s_addr)
+          let isPrivateV4 =
+            (ipVal & 0xFF00_0000) == 0x0A00_0000 ||
+            (ipVal & 0xFFF0_0000) == 0xAC10_0000 ||
+            (ipVal & 0xFFFF_0000) == 0xC0A8_0000 ||
+            (ipVal & 0xFFFF_0000) == 0xA9FE_0000
+          if isPrivateV4 {
+            sin.sin_port = in_port_t(5353).bigEndian
+            let fd = Darwin.socket(AF_INET, SOCK_DGRAM, 0)
+            if fd >= 0 {
+              withUnsafePointer(to: &sin) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { saPtr in
+                  _ = Darwin.connect(fd, saPtr, socklen_t(MemoryLayout<sockaddr_in>.size))
+                }
+              }
+              Darwin.close(fd)
+            }
+          }
+        } else if family == UInt8(AF_INET6) {
+          var sin6 = addr.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { $0.pointee }
+          let b0 = sin6.sin6_addr.__u6_addr.__u6_addr8.0
+          let b1 = sin6.sin6_addr.__u6_addr.__u6_addr8.1
+          let isLinkLocalV6 = (b0 == 0xfe) && ((b1 & 0xc0) == 0x80)
+          if isLinkLocalV6 {
+            sin6.sin6_port = in_port_t(5353).bigEndian
+            let fd = Darwin.socket(AF_INET6, SOCK_DGRAM, 0)
+            if fd >= 0 {
+              withUnsafePointer(to: &sin6) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { saPtr in
+                  _ = Darwin.connect(fd, saPtr, socklen_t(MemoryLayout<sockaddr_in6>.size))
+                }
+              }
+              Darwin.close(fd)
+            }
+          }
+        }
+      }
+      ptr = current.pointee.ifa_next
+    }
+  }
+}
 
 private enum ChordiaMenuBuilder {
   static func buildMenu(
@@ -421,6 +640,12 @@ public final class ChordiaNativeMenuModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("ChordiaNativeMenu")
+
+    AsyncFunction("requestLocalNetworkPermission") { (promise: Promise) in
+      ChordiaLocalNetworkPermissionRequester.shared.request { status in
+        promise.resolve(status)
+      }
+    }
 
     AsyncFunction("showTextPrompt") { (
       title: String,

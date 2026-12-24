@@ -558,4 +558,8 @@ export const de: Record<string, string> = {
   custom_eq_adjust_toggle: 'Frequenzen feinabstimmen',
   custom_eq_clear_btn: 'Benutzerdefinierten EQ entfernen',
   equalizer_priority_note: 'Hinweis: Wenn der Equalizer deaktiviert ist, wird kein EQ angewendet, auch wenn ein Song einen benutzerdefinierten EQ hat.\nWenn aktiviert, wird der benutzerdefinierte EQ des Songs bevorzugt; andere Songs nutzen die hier gewählte Voreinstellung.',
+
+  sync_local_network_denied_title: 'Lokales Netzwerk erforderlich',
+  sync_local_network_denied_desc: 'Um über LAN mit Ihrem PC zu synchronisieren, erlauben Sie Chordia bitte den Zugriff auf das lokale Netzwerk in den Geräteeinstellungen.',
+  open_settings_btn: 'Einstellungen öffnen',
 };

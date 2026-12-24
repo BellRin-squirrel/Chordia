@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Alert, Platform } from 'react-native';
+import { Alert, Linking, Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Camera } from 'expo-camera';
@@ -10,6 +10,7 @@ import { getPlaylistSongs } from '../utils/playlistEvaluator';
 import { LanguageCode, t } from '../utils/i18n';
 import { syncMusicAndPlaylistsToCloud } from '../utils/chordiaSync';
 import { normalizeCustomEqualizer, normalizeISRC } from '../utils/equalizer';
+import { requestLocalNetworkPermission } from '../modules/chordia-native-menu';
 
 const showNativeAlert = Alert.alert;
 
@@ -64,6 +65,19 @@ const buildUrl = (ip: string, port: string) => {
   if (isIpv4) return `http://${cleanIp}:${cleanPort}`;
   if (cleanIp.includes('.')) return `https://${cleanIp}`;
   return `http://${cleanIp}:${cleanPort}`;
+};
+
+const isLanTarget = (ip: string) => {
+  const clean = ip ? String(ip).trim() : '';
+  if (!clean || clean.startsWith('https://')) return false;
+  const host = clean.replace(/^https?:\/\//, '').split('/')[0].split(':')[0];
+  return (
+    /^192\.168\./.test(host) ||
+    /^10\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+    /^127\./.test(host) ||
+    /\.local$/i.test(host)
+  );
 };
 
 const cleanStr = (str: any): string => {
@@ -240,11 +254,37 @@ export const useSync = ({
     return true;
   };
 
+  const showLocalNetworkDeniedAlert = () => {
+    showNativeAlert(
+      t('sync_local_network_denied_title', language),
+      t('sync_local_network_denied_desc', language),
+      [
+        { text: t('cancel', language), style: 'cancel' },
+        {
+          text: t('open_settings_btn', language),
+          onPress: () => {
+            void Linking.openSettings();
+          },
+        },
+      ]
+    );
+  };
+
   const requestAuthToPC = async (ip: string, port: string) => {
     setIsSyncing(true);
     setAuthCodeInput('');
     const baseUrl = buildUrl(ip, port);
+    const isLan = Platform.OS === 'ios' && isLanTarget(ip);
     try {
+      if (isLan) {
+        const permStatus = await requestLocalNetworkPermission();
+        if (permStatus === 'denied') {
+          setIsAutoConnecting(false);
+          showLocalNetworkDeniedAlert();
+          return;
+        }
+      }
+
       const data = await safeFetchJson(`${baseUrl}/api/auth/request`, {
         method: 'POST',
         body: JSON.stringify({ ip: clientInfo.ip, device: clientInfo.deviceName, os: clientInfo.osVersion })
@@ -258,6 +298,13 @@ export const useSync = ({
       }
     } catch (e: any) { 
       setIsAutoConnecting(false);
+      if (isLan) {
+        const recheckStatus = await requestLocalNetworkPermission();
+        if (recheckStatus === 'denied') {
+          showLocalNetworkDeniedAlert();
+          return;
+        }
+      }
       showNativeAlert(t('sync_connect_error_title', language), `${t('sync_connect_error_prefix', language)}${e.message || 'Network Error'}`);
     } finally {
       setIsSyncing(false);

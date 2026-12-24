@@ -558,4 +558,8 @@ export const es: Record<string, string> = {
   custom_eq_adjust_toggle: 'Ajustar frecuencias',
   custom_eq_clear_btn: 'Quitar ecualizador personalizado',
   equalizer_priority_note: 'Nota: Si el ecualizador está desactivado, no se aplicará ninguno aunque la canción tenga uno personalizado.\nSi está activado, se priorizará el ecualizador personalizado de la canción y, si no tiene, se usará el preajuste seleccionado aquí.',
+
+  sync_local_network_denied_title: 'Se requiere permiso de red local',
+  sync_local_network_denied_desc: 'Para sincronizar con tu PC por LAN, permite que Chordia acceda a la red local en los Ajustes del dispositivo.',
+  open_settings_btn: 'Abrir Ajustes',
 };

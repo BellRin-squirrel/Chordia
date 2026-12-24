@@ -557,4 +557,8 @@ export const ja: Record<string, string> = {
   custom_eq_adjust_toggle: '周波数を個別に微調整',
   custom_eq_clear_btn: 'カスタム設定を解除',
   equalizer_priority_note: '※イコライザが無効の場合、曲ごとにカスタムイコライザを設定していても一切適用されません。\n有効の場合、カスタムイコライザが設定されている曲はその設定を優先し、未設定の曲はここで選択したプリセット／設定が使用されます。',
+
+  sync_local_network_denied_title: 'ローカルネットワークの権限が必要です',
+  sync_local_network_denied_desc: 'PCとLAN同期するには、端末の「設定」からChordiaの「ローカルネットワーク」へのアクセスを許可してください。',
+  open_settings_btn: '設定を開く',
 };

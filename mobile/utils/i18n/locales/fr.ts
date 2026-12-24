@@ -557,4 +557,8 @@ export const fr: Record<string, string> = {
   custom_eq_adjust_toggle: 'Ajuster les fréquences',
   custom_eq_clear_btn: 'Supprimer l\'EQ personnalisé',
   equalizer_priority_note: 'Remarque : lorsque l\'égaliseur est désactivé, aucun effet n\'est appliqué même si un morceau possède un égaliseur personnalisé.\nLorsqu\'il est activé, l\'égaliseur personnalisé du morceau est prioritaire ; sinon, le préréglage sélectionné ici est utilisé.',
+
+  sync_local_network_denied_title: 'Autorisation du réseau local requise',
+  sync_local_network_denied_desc: 'Pour synchroniser avec votre PC en LAN, veuillez autoriser Chordia à accéder au réseau local dans les Réglages de l’appareil.',
+  open_settings_btn: 'Ouvrir les réglages',
 };
