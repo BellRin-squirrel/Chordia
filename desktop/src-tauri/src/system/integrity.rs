@@ -1,14 +1,20 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
-use tauri::State;
+use tauri::{AppHandle, State};
 use id3::{Tag, TagLike};
+use id3::frame::Lyrics;
 use ini::Ini;
 
 use crate::AppState;
+use crate::cmd_cloud_sync::trigger_background_sync;
 use crate::cmd_i18n::{DEFAULT_JAPANESE_INI, DEFAULT_ENGLISH_INI, is_language_file_safe};
-use crate::core::utils::{get_base_dir, join_rel_path, normalize_rel_path, load_lufs_cache, load_playlists_master, evaluate_smart_rules};
+use crate::core::utils::{
+    check_and_reload_db_if_needed, ensure_file_writable, evaluate_smart_rules,
+    get_base_dir, join_rel_path, load_lufs_cache, load_playlists_master,
+    normalize_isrc, normalize_rel_path, save_db, update_db_mtime,
+};
 
 #[derive(Serialize, Clone)]
 pub struct TagMismatchItem {
@@ -17,6 +23,12 @@ pub struct TagMismatchItem {
     pub field: String,
     pub db_value: String,
     pub file_value: String,
+}
+
+#[derive(Deserialize, Clone)]
+pub struct TagResolutionItem {
+    pub filename: String,
+    pub field: String,
 }
 
 #[derive(Serialize, Clone)]
@@ -83,8 +95,16 @@ fn normalize_lyric_text(text: &str) -> String {
         .to_string()
 }
 
+fn clean_lyric_preserve_indent(text: &str) -> String {
+    text.trim_start_matches('\u{feff}')
+        .trim_matches('\0')
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+}
+
 #[tauri::command]
 pub async fn check_system_integrity(state: State<'_, AppState>) -> Result<IntegrityReport, String> {
+    check_and_reload_db_if_needed(&state);
     let db_data = state.db.lock().unwrap().clone();
 
     let disk_lufs_cache = load_lufs_cache();
@@ -568,4 +588,227 @@ pub async fn check_system_integrity(state: State<'_, AppState>) -> Result<Integr
             missing_playlist_image_files,
         })
     }).await.map_err(|e| format!("整合性確認スレッドエラー: {}", e))?
+}
+
+/// DB上の値でMP3ファイルのID3タグを上書きする（DB → MP3）
+#[tauri::command]
+pub async fn resolve_tag_mismatches_with_db(
+    items: Vec<TagResolutionItem>,
+    state: State<'_, AppState>,
+) -> Result<usize, String> {
+    if items.is_empty() {
+        return Ok(0);
+    }
+
+    check_and_reload_db_if_needed(&state);
+
+    let mut grouped: HashMap<String, Vec<String>> = HashMap::new();
+    for item in items {
+        let norm = normalize_rel_path(&item.filename);
+        let entry = grouped.entry(norm).or_default();
+        if !entry.contains(&item.field) {
+            entry.push(item.field);
+        }
+    }
+
+    let db_snapshot: Vec<serde_json::Map<String, Value>> = {
+        let db = state.db.lock().unwrap();
+        db.clone()
+    };
+
+    tokio::task::spawn_blocking(move || -> Result<usize, String> {
+        let base_dir = get_base_dir();
+        let mut updated_fields_count = 0usize;
+
+        for (norm_filename, fields) in grouped {
+            let song = match db_snapshot.iter().find(|s| {
+                s.get("musicFilename")
+                    .and_then(|v| v.as_str())
+                    .map(normalize_rel_path)
+                    .as_deref()
+                    == Some(norm_filename.as_str())
+            }) {
+                Some(s) => s,
+                None => continue,
+            };
+
+            let abs_music_path = join_rel_path(&base_dir, &norm_filename);
+            if !abs_music_path.exists() {
+                continue;
+            }
+            if abs_music_path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.to_lowercase())
+                != Some("mp3".to_string())
+            {
+                continue;
+            }
+
+            ensure_file_writable(&abs_music_path);
+            let mut tag = Tag::read_from_path(&abs_music_path).unwrap_or_else(|_| Tag::new());
+
+            for field in &fields {
+                let db_val = song.get(field).and_then(|v| v.as_str()).unwrap_or("");
+                match field.as_str() {
+                    "title" => {
+                        let v = normalize_tag_str(db_val);
+                        if !v.is_empty() { tag.set_title(&v); } else { tag.remove_title(); }
+                        updated_fields_count += 1;
+                    }
+                    "artist" => {
+                        let v = normalize_tag_str(db_val);
+                        if !v.is_empty() { tag.set_artist(&v); } else { tag.remove_artist(); }
+                        updated_fields_count += 1;
+                    }
+                    "album" => {
+                        let v = normalize_tag_str(db_val);
+                        if !v.is_empty() { tag.set_album(&v); } else { tag.remove_album(); }
+                        updated_fields_count += 1;
+                    }
+                    "genre" => {
+                        let v = normalize_tag_str(db_val);
+                        if !v.is_empty() { tag.set_genre(&v); } else { tag.remove_genre(); }
+                        updated_fields_count += 1;
+                    }
+                    "album_artist" => {
+                        let v = normalize_tag_str(db_val);
+                        if !v.is_empty() { tag.set_album_artist(&v); } else { tag.remove_album_artist(); }
+                        updated_fields_count += 1;
+                    }
+                    "isrc" => {
+                        let v = normalize_isrc(db_val);
+                        if !v.is_empty() { tag.set_text("TSRC", &v); } else { tag.remove("TSRC"); }
+                        updated_fields_count += 1;
+                    }
+                    "lyric" => {
+                        tag.remove("USLT");
+                        let clean_l = clean_lyric_preserve_indent(db_val);
+                        if !clean_l.trim().is_empty() {
+                            tag.add_frame(Lyrics {
+                                lang: "eng".to_string(),
+                                description: "".to_string(),
+                                text: clean_l,
+                            });
+                        }
+                        updated_fields_count += 1;
+                    }
+                    _ => {}
+                }
+            }
+
+            tag.write_to_path(&abs_music_path, id3::Version::Id3v24)
+                .map_err(|e| format!("MP3タグ書き込みエラー ({}): {}", norm_filename, e))?;
+        }
+
+        Ok(updated_fields_count)
+    })
+    .await
+    .map_err(|e| format!("上書きスレッドエラー: {}", e))?
+}
+
+/// MP3タグ上の値でデータベース(DB)を上書きする（MP3 → DB）
+#[tauri::command]
+pub async fn resolve_tag_mismatches_with_file(
+    app: AppHandle,
+    items: Vec<TagResolutionItem>,
+    state: State<'_, AppState>,
+) -> Result<usize, String> {
+    if items.is_empty() {
+        return Ok(0);
+    }
+
+    let mut grouped: HashMap<String, Vec<String>> = HashMap::new();
+    for item in items {
+        let norm = normalize_rel_path(&item.filename);
+        let entry = grouped.entry(norm).or_default();
+        if !entry.contains(&item.field) {
+            entry.push(item.field);
+        }
+    }
+
+    let extracted_values = tokio::task::spawn_blocking(move || -> Vec<(String, Vec<(String, String)>)> {
+        let base_dir = get_base_dir();
+        let mut results = Vec::new();
+
+        for (norm_filename, fields) in grouped {
+            let abs_music_path = join_rel_path(&base_dir, &norm_filename);
+            if !abs_music_path.exists() {
+                continue;
+            }
+            if let Ok(tag) = Tag::read_from_path(&abs_music_path) {
+                let mut field_vals = Vec::new();
+                for field in fields {
+                    let val = match field.as_str() {
+                        "title" => normalize_tag_str(tag.title().unwrap_or("")),
+                        "artist" => normalize_tag_str(tag.artist().unwrap_or("")),
+                        "album" => normalize_tag_str(tag.album().unwrap_or("")),
+                        "genre" => normalize_tag_str(tag.genre().unwrap_or("")),
+                        "album_artist" => normalize_tag_str(tag.album_artist().unwrap_or("")),
+                        "isrc" => normalize_isrc(
+                            tag.get("TSRC").and_then(|f| f.content().text()).unwrap_or(""),
+                        ),
+                        "lyric" => tag
+                            .lyrics()
+                            .next()
+                            .map(|l| clean_lyric_preserve_indent(&l.text))
+                            .unwrap_or_default(),
+                        _ => continue,
+                    };
+                    field_vals.push((field, val));
+                }
+                if !field_vals.is_empty() {
+                    results.push((norm_filename, field_vals));
+                }
+            }
+        }
+
+        results
+    })
+    .await
+    .map_err(|e| format!("タグ読込スレッドエラー: {}", e))?;
+
+    if extracted_values.is_empty() {
+        return Ok(0);
+    }
+
+    check_and_reload_db_if_needed(&state);
+
+    let mut updated_fields_count = 0usize;
+    {
+        let mut db = state.db.lock().unwrap();
+        for (norm_filename, field_vals) in extracted_values {
+            if let Some(song) = db.iter_mut().find(|s| {
+                s.get("musicFilename")
+                    .and_then(|v| v.as_str())
+                    .map(normalize_rel_path)
+                    .as_deref()
+                    == Some(norm_filename.as_str())
+            }) {
+                for (field, val) in field_vals {
+                    if field == "isrc" {
+                        if val.is_empty() {
+                            song.remove("isrc");
+                        } else {
+                            song.insert("isrc".to_string(), Value::String(val));
+                        }
+                    } else {
+                        song.insert(field, Value::String(val));
+                    }
+                    updated_fields_count += 1;
+                }
+            }
+        }
+
+        if updated_fields_count > 0 {
+            save_db(&db)?;
+        }
+    }
+
+    if updated_fields_count > 0 {
+        update_db_mtime(&state);
+        trigger_background_sync(app, true, true);
+    }
+
+    Ok(updated_fields_count)
 }

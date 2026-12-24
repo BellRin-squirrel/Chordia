@@ -5,25 +5,70 @@ document.addEventListener('DOMContentLoaded', () => {
     const loadingArea = document.getElementById('loadingArea');
     const resultsContainer = document.getElementById('resultsContainer');
 
+    const tagToolbar = document.getElementById('tagMismatchToolbar');
+    const btnSelectAllTags = document.getElementById('btnSelectAllTags');
+    const btnDeselectAllTags = document.getElementById('btnDeselectAllTags');
+    const tagSelectedCount = document.getElementById('tagSelectedCount');
+    const btnBulkOverwriteDb = document.getElementById('btnBulkOverwriteDb');
+    const btnBulkOverwriteTag = document.getElementById('btnBulkOverwriteTag');
+
+    const detailModal = document.getElementById('tagMismatchDetailModal');
+    const btnCloseDetailModalX = document.getElementById('btnCloseDetailModalX');
+    const btnCloseDetailModal = document.getElementById('btnCloseDetailModal');
+    const btnDetailOverwriteDb = document.getElementById('btnDetailOverwriteDb');
+    const btnDetailOverwriteTag = document.getElementById('btnDetailOverwriteTag');
+
+    let currentTagMismatches = [];
+    let selectedIndices = new Set();
+    let currentDetailIndex = -1;
+    let isResolving = false;
+    let toastTimeout = null;
+
     const escapeHtml = (str) => str ? String(str).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])) : '';
 
-    if (btnStartCheck) {
-        btnStartCheck.addEventListener('click', async () => {
-            btnStartCheck.disabled = true;
-            loadingArea.style.display = 'flex';
-            resultsContainer.style.display = 'none';
+    const showToast = (message, isError = false) => {
+        const toast = document.getElementById('toast');
+        if (!toast) return;
+        if (toastTimeout) clearTimeout(toastTimeout);
+        toast.textContent = message;
+        toast.className = 'toast ' + (isError ? 'error' : 'success');
+        requestAnimationFrame(() => toast.classList.add('show'));
+        toastTimeout = setTimeout(() => toast.classList.remove('show'), 3500);
+    };
 
-            try {
-                const report = await invoke("check_system_integrity");
-                renderReport(report);
-                resultsContainer.style.display = 'block';
-            } catch (e) {
-                alert((window.i18n ? window.i18n.t('Common.error') : "エラー") + ": " + e);
-            } finally {
-                loadingArea.style.display = 'none';
-                btnStartCheck.disabled = false;
-            }
-        });
+    const getFieldLabel = (field) => {
+        if (window.i18n) {
+            const key = `Tags.${field}`;
+            const translated = window.i18n.t(key);
+            if (translated && translated !== key) return translated;
+        }
+        return field;
+    };
+
+    const formatPreview = (val) => {
+        if (!val || val.trim() === '') return null;
+        return val.replace(/\r?\n/g, ' ↵ ').trim();
+    };
+
+    async function runIntegrityCheck() {
+        if (btnStartCheck) btnStartCheck.disabled = true;
+        loadingArea.style.display = 'flex';
+        resultsContainer.style.display = 'none';
+
+        try {
+            const report = await invoke("check_system_integrity");
+            renderReport(report);
+            resultsContainer.style.display = 'block';
+        } catch (e) {
+            alert((window.i18n ? window.i18n.t('Common.error') : "エラー") + ": " + e);
+        } finally {
+            loadingArea.style.display = 'none';
+            if (btnStartCheck) btnStartCheck.disabled = false;
+        }
+    }
+
+    if (btnStartCheck) {
+        btnStartCheck.addEventListener('click', runIntegrityCheck);
     }
 
     function renderReport(report) {
@@ -98,33 +143,316 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function updateSelectionUI() {
+        const count = selectedIndices.size;
+        if (tagSelectedCount) {
+            tagSelectedCount.textContent = window.i18n
+                ? window.i18n.t('Integrity.selected_count', { count: count })
+                : `${count}件選択中`;
+        }
+        if (btnBulkOverwriteDb) btnBulkOverwriteDb.disabled = (count === 0 || isResolving);
+        if (btnBulkOverwriteTag) btnBulkOverwriteTag.disabled = (count === 0 || isResolving);
+
+        const headerCb = document.getElementById('tagHeaderCheckAll');
+        if (headerCb) {
+            headerCb.checked = currentTagMismatches.length > 0 && count === currentTagMismatches.length;
+        }
+
+        const rows = document.querySelectorAll('#containerTagMismatches tbody tr');
+        rows.forEach((tr) => {
+            const idx = parseInt(tr.dataset.idx, 10);
+            const isSel = selectedIndices.has(idx);
+            tr.classList.toggle('selected', isSel);
+            const cb = tr.querySelector('.tag-row-check');
+            if (cb) cb.checked = isSel;
+        });
+    }
+
     function renderTagMismatches(list) {
         const container = document.getElementById('containerTagMismatches');
         if (!container) return;
-        if (!list || list.length === 0) {
+
+        currentTagMismatches = Array.isArray(list) ? list : [];
+        selectedIndices.clear();
+
+        if (currentTagMismatches.length === 0) {
+            if (tagToolbar) tagToolbar.style.display = 'none';
             container.innerHTML = `<div class="result-box status-ok-text">${window.i18n ? window.i18n.t('Integrity.msg_tag_ok') : 'すべての楽曲のタグ情報がDBと一致しています。'}</div>`;
             return;
         }
 
-        const thFile = window.i18n ? window.i18n.t('Integrity.th_file') : 'ファイル';
-        const thTitle = window.i18n ? window.i18n.t('Tags.title') : 'タイトル';
-        const thField = window.i18n ? window.i18n.t('Integrity.th_field') : '項目';
-        const thDbVal = window.i18n ? window.i18n.t('Integrity.th_db_val') : 'DB上の値';
-        const thTagVal = window.i18n ? window.i18n.t('Integrity.th_tag_val') : 'MP3タグ上の値';
+        if (tagToolbar) tagToolbar.style.display = 'flex';
 
-        let html = `<table class="integrity-table"><thead><tr><th>${thFile}</th><th>${thTitle}</th><th>${thField}</th><th>${thDbVal}</th><th>${thTagVal}</th></tr></thead><tbody>`;
-        list.forEach(item => {
-            const fieldLabel = (window.i18n && window.i18n.t(`Tags.${item.field}`)) ? window.i18n.t(`Tags.${item.field}`) : item.field;
-            html += `<tr>
-                <td>${escapeHtml(item.filename)}</td>
-                <td>${escapeHtml(item.title)}</td>
-                <td><strong>${escapeHtml(fieldLabel)}</strong></td>
-                <td>${escapeHtml(item.db_value || '(空)')}</td>
-                <td>${escapeHtml(item.file_value || '(空)')}</td>
-            </tr>`;
+        const thSong = window.i18n ? window.i18n.t('Integrity.th_song') : '楽曲 / ファイル';
+        const thField = window.i18n ? window.i18n.t('Integrity.th_field') : '項目';
+        const thPreview = window.i18n ? window.i18n.t('Integrity.th_preview') : '値の比較 (DB / タグ)';
+        const thAction = window.i18n ? window.i18n.t('Integrity.th_action') : '操作';
+
+        const lblDetail = window.i18n ? window.i18n.t('Integrity.btn_detail') : '詳細';
+        const lblDbShort = window.i18n ? window.i18n.t('Integrity.label_db_short') : 'DB:';
+        const lblTagShort = window.i18n ? window.i18n.t('Integrity.label_tag_short') : 'タグ:';
+        const lblEmpty = window.i18n ? window.i18n.t('Integrity.label_empty_val') : '(空)';
+        const lblBtnDb = window.i18n ? window.i18n.t('Integrity.btn_overwrite_with_db') : 'DB上の値で上書き';
+        const lblBtnTag = window.i18n ? window.i18n.t('Integrity.btn_overwrite_with_tag') : 'MP3タグ上の値で上書き';
+        const hintDb = window.i18n ? window.i18n.t('Integrity.hint_overwrite_db') : 'DB上の値でMP3ファイルのタグを上書きします';
+        const hintTag = window.i18n ? window.i18n.t('Integrity.hint_overwrite_tag') : 'MP3タグ上の値でデータベース(DB)を上書きします';
+
+        let html = `
+            <table class="integrity-table tag-mismatch-table">
+                <thead>
+                    <tr>
+                        <th class="col-check"><input type="checkbox" id="tagHeaderCheckAll" class="tag-check"></th>
+                        <th class="col-song">${escapeHtml(thSong)}</th>
+                        <th class="col-field">${escapeHtml(thField)}</th>
+                        <th class="col-preview">${escapeHtml(thPreview)}</th>
+                        <th class="col-actions">${escapeHtml(thAction)}</th>
+                    </tr>
+                </thead>
+                <tbody>
+        `;
+
+        currentTagMismatches.forEach((item, idx) => {
+            const fieldLabel = getFieldLabel(item.field);
+            const dbPrev = formatPreview(item.db_value);
+            const tagPrev = formatPreview(item.file_value);
+
+            html += `
+                <tr data-idx="${idx}">
+                    <td class="col-check">
+                        <input type="checkbox" class="tag-check tag-row-check" data-idx="${idx}">
+                    </td>
+                    <td class="col-song">
+                        <div class="song-cell-title" title="${escapeHtml(item.title || 'Unknown')}">${escapeHtml(item.title || 'Unknown')}</div>
+                        <div class="song-cell-file" title="${escapeHtml(item.filename)}">${escapeHtml(item.filename)}</div>
+                    </td>
+                    <td class="col-field">
+                        <span class="field-pill">${escapeHtml(fieldLabel)}</span>
+                    </td>
+                    <td class="col-preview">
+                        <div class="preview-pair">
+                            <div class="preview-line">
+                                <span class="preview-tag-label db">${escapeHtml(lblDbShort)}</span>
+                                <span class="preview-val-text ${dbPrev ? '' : 'empty'}" title="${escapeHtml(item.db_value || '')}">${escapeHtml(dbPrev || lblEmpty)}</span>
+                            </div>
+                            <div class="preview-line">
+                                <span class="preview-tag-label tag">${escapeHtml(lblTagShort)}</span>
+                                <span class="preview-val-text ${tagPrev ? '' : 'empty'}" title="${escapeHtml(item.file_value || '')}">${escapeHtml(tagPrev || lblEmpty)}</span>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="col-actions">
+                        <div class="row-actions-group">
+                            <button type="button" class="btn-table-action detail" data-action="detail" data-idx="${idx}">${escapeHtml(lblDetail)}</button>
+                            <button type="button" class="btn-table-action db" data-action="db" data-idx="${idx}" title="${escapeHtml(hintDb)}">${escapeHtml(lblBtnDb)}</button>
+                            <button type="button" class="btn-table-action tag" data-action="tag" data-idx="${idx}" title="${escapeHtml(hintTag)}">${escapeHtml(lblBtnTag)}</button>
+                        </div>
+                    </td>
+                </tr>
+            `;
         });
+
         html += `</tbody></table>`;
         container.innerHTML = html;
+
+        const headerCb = document.getElementById('tagHeaderCheckAll');
+        if (headerCb) {
+            headerCb.addEventListener('change', (e) => {
+                if (e.target.checked) {
+                    currentTagMismatches.forEach((_, idx) => selectedIndices.add(idx));
+                } else {
+                    selectedIndices.clear();
+                }
+                updateSelectionUI();
+            });
+        }
+
+        container.querySelectorAll('tbody tr').forEach(tr => {
+            tr.addEventListener('click', (e) => {
+                if (e.target.closest('button') || e.target.closest('input[type="checkbox"]')) return;
+                const idx = parseInt(tr.dataset.idx, 10);
+                if (selectedIndices.has(idx)) selectedIndices.delete(idx);
+                else selectedIndices.add(idx);
+                updateSelectionUI();
+            });
+        });
+
+        container.querySelectorAll('.tag-row-check').forEach(cb => {
+            cb.addEventListener('change', (e) => {
+                const idx = parseInt(e.target.dataset.idx, 10);
+                if (e.target.checked) selectedIndices.add(idx);
+                else selectedIndices.delete(idx);
+                updateSelectionUI();
+            });
+        });
+
+        container.querySelectorAll('.btn-table-action').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const idx = parseInt(btn.dataset.idx, 10);
+                const action = btn.dataset.action;
+                const item = currentTagMismatches[idx];
+                if (!item) return;
+
+                if (action === 'detail') {
+                    openDetailModal(idx);
+                } else if (action === 'db') {
+                    executeResolve('db', [{ filename: item.filename, field: item.field }]);
+                } else if (action === 'tag') {
+                    executeResolve('tag', [{ filename: item.filename, field: item.field }]);
+                }
+            });
+        });
+
+        updateSelectionUI();
+    }
+
+    function openDetailModal(idx) {
+        const item = currentTagMismatches[idx];
+        if (!item || !detailModal) return;
+
+        currentDetailIndex = idx;
+        const lblEmpty = window.i18n ? window.i18n.t('Integrity.label_empty_val') : '(空)';
+
+        document.getElementById('detailSongTitle').textContent = item.title || 'Unknown';
+        document.getElementById('detailFilename').textContent = item.filename;
+        document.getElementById('detailFieldBadge').textContent = getFieldLabel(item.field);
+
+        const dbBox = document.getElementById('detailDbValue');
+        const tagBox = document.getElementById('detailTagValue');
+
+        if (item.db_value && item.db_value.trim() !== '') {
+            dbBox.textContent = item.db_value;
+            dbBox.classList.remove('is-empty');
+        } else {
+            dbBox.textContent = lblEmpty;
+            dbBox.classList.add('is-empty');
+        }
+
+        if (item.file_value && item.file_value.trim() !== '') {
+            tagBox.textContent = item.file_value;
+            tagBox.classList.remove('is-empty');
+        } else {
+            tagBox.textContent = lblEmpty;
+            tagBox.classList.add('is-empty');
+        }
+
+        detailModal.style.display = 'flex';
+        requestAnimationFrame(() => detailModal.classList.add('show'));
+    }
+
+    function closeDetailModal() {
+        if (!detailModal) return;
+        detailModal.classList.remove('show');
+        setTimeout(() => {
+            if (!detailModal.classList.contains('show')) {
+                detailModal.style.display = 'none';
+            }
+        }, 200);
+        currentDetailIndex = -1;
+    }
+
+    if (btnCloseDetailModalX) btnCloseDetailModalX.addEventListener('click', closeDetailModal);
+    if (btnCloseDetailModal) btnCloseDetailModal.addEventListener('click', closeDetailModal);
+    if (detailModal) {
+        detailModal.addEventListener('click', (e) => {
+            if (e.target === detailModal) closeDetailModal();
+        });
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && detailModal && detailModal.classList.contains('show')) {
+            closeDetailModal();
+        }
+    });
+
+    if (btnDetailOverwriteDb) {
+        btnDetailOverwriteDb.addEventListener('click', async () => {
+            const item = currentTagMismatches[currentDetailIndex];
+            if (!item) return;
+            closeDetailModal();
+            await executeResolve('db', [{ filename: item.filename, field: item.field }]);
+        });
+    }
+
+    if (btnDetailOverwriteTag) {
+        btnDetailOverwriteTag.addEventListener('click', async () => {
+            const item = currentTagMismatches[currentDetailIndex];
+            if (!item) return;
+            closeDetailModal();
+            await executeResolve('tag', [{ filename: item.filename, field: item.field }]);
+        });
+    }
+
+    if (btnSelectAllTags) {
+        btnSelectAllTags.addEventListener('click', () => {
+            currentTagMismatches.forEach((_, idx) => selectedIndices.add(idx));
+            updateSelectionUI();
+        });
+    }
+
+    if (btnDeselectAllTags) {
+        btnDeselectAllTags.addEventListener('click', () => {
+            selectedIndices.clear();
+            updateSelectionUI();
+        });
+    }
+
+    if (btnBulkOverwriteDb) {
+        btnBulkOverwriteDb.addEventListener('click', async () => {
+            const items = Array.from(selectedIndices)
+                .map(idx => currentTagMismatches[idx])
+                .filter(Boolean)
+                .map(item => ({ filename: item.filename, field: item.field }));
+            if (items.length === 0) {
+                showToast(window.i18n ? window.i18n.t('Integrity.msg_select_items') : '上書きする項目を選択してください', true);
+                return;
+            }
+            await executeResolve('db', items);
+        });
+    }
+
+    if (btnBulkOverwriteTag) {
+        btnBulkOverwriteTag.addEventListener('click', async () => {
+            const items = Array.from(selectedIndices)
+                .map(idx => currentTagMismatches[idx])
+                .filter(Boolean)
+                .map(item => ({ filename: item.filename, field: item.field }));
+            if (items.length === 0) {
+                showToast(window.i18n ? window.i18n.t('Integrity.msg_select_items') : '上書きする項目を選択してください', true);
+                return;
+            }
+            await executeResolve('tag', items);
+        });
+    }
+
+    async function executeResolve(mode, items) {
+        if (isResolving || !items || items.length === 0) return;
+        isResolving = true;
+        updateSelectionUI();
+
+        try {
+            const command = mode === 'db'
+                ? 'resolve_tag_mismatches_with_db'
+                : 'resolve_tag_mismatches_with_file';
+
+            const count = await invoke(command, { items: items });
+
+            const successMsg = mode === 'db'
+                ? (window.i18n ? window.i18n.t('Integrity.msg_resolved_db', { count }) : `${count}件の項目をDB上の値でMP3タグへ上書きしました`)
+                : (window.i18n ? window.i18n.t('Integrity.msg_resolved_tag', { count }) : `${count}件の項目をMP3タグ上の値でDBへ上書きしました`);
+
+            showToast(successMsg, false);
+            await runIntegrityCheck();
+        } catch (err) {
+            console.error('Resolve mismatch error:', err);
+            const errMsg = window.i18n
+                ? window.i18n.t('Integrity.msg_resolve_failed', { err: String(err) })
+                : `上書き処理に失敗しました: ${err}`;
+            showToast(errMsg, true);
+        } finally {
+            isResolving = false;
+            updateSelectionUI();
+        }
     }
 
     function renderBinStatus(bin) {
@@ -240,7 +568,6 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         }
 
-        // ★ userfiles 内の不要・残骸ファイルの警告表示
         if (hasUnexpected) {
             unexpectedList.forEach(file => {
                 const desc = window.i18n ? window.i18n.t('Integrity.desc_unexpected_userfile', { file: file }) : `userfiles内に不要なファイルが存在します (${file})`;

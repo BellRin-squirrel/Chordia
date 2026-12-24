@@ -357,6 +357,8 @@ fn main() {
             system::export::get_default_export_path, system::export::ask_save_path, system::export::ask_import_path, system::export::execute_export, system::export::execute_migration_import, get_app_version,
             system::extensions::check_tool_updates, system::extensions::install_tool,
             system::integrity::check_system_integrity,
+            system::integrity::resolve_tag_mismatches_with_db,
+            system::integrity::resolve_tag_mismatches_with_file,
             i18n::commands::get_available_languages, i18n::commands::get_language_pack, i18n::commands::check_language_packs_status,
             mobile_sync::commands::start_sync_server, mobile_sync::commands::toggle_wan_mode, mobile_sync::commands::stop_sync_server, mobile_sync::commands::respond_to_request, mobile_sync::commands::get_active_sessions, mobile_sync::commands::force_disconnect_session,
             cloud_sync::register_auth_code_to_cloud,

@@ -60,7 +60,21 @@
                     <span class="badge" id="badgeTagCount">0</span>
                 </div>
                 <p class="desc-text" data-i18n="Integrity.sec_tag_desc">DB上の登録内容とMP3ファイル本体に書き込まれているID3タグの間に違いがあります。</p>
-                <div class="table-container" id="containerTagMismatches"></div>
+
+                <!-- ★ 一括選択・一括上書きツールバー -->
+                <div id="tagMismatchToolbar" class="tag-toolbar" style="display: none;">
+                    <div class="tag-toolbar-left">
+                        <button type="button" id="btnSelectAllTags" class="btn-tool-secondary" data-i18n="Integrity.btn_select_all">すべて選択</button>
+                        <button type="button" id="btnDeselectAllTags" class="btn-tool-secondary" data-i18n="Integrity.btn_deselect_all">すべて選択解除</button>
+                        <span id="tagSelectedCount" class="selected-count-badge">0件選択中</span>
+                    </div>
+                    <div class="tag-toolbar-right">
+                        <button type="button" id="btnBulkOverwriteDb" class="btn-tool-action db" disabled data-i18n="Integrity.btn_bulk_overwrite_db">選択項目をDB上の値で上書き</button>
+                        <button type="button" id="btnBulkOverwriteTag" class="btn-tool-action tag" disabled data-i18n="Integrity.btn_bulk_overwrite_tag">選択項目をMP3タグ上の値で上書き</button>
+                    </div>
+                </div>
+
+                <div class="table-container tag-mismatch-table-container" id="containerTagMismatches"></div>
             </section>
 
             <!-- セクション2: 拡張機能・binフォルダ -->
@@ -104,6 +118,64 @@
             </section>
         </div>
     </div>
+
+    <!-- ★ 不整合の詳細比較ポップアップモーダル -->
+    <div id="tagMismatchDetailModal" class="modal-overlay" style="display: none;">
+        <div class="modal-content integrity-detail-modal">
+            <button type="button" id="btnCloseDetailModalX" class="btn-close-circle" title="閉じる">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+            </button>
+            <h3 class="detail-modal-title" data-i18n="Integrity.modal_detail_title">不整合の詳細確認</h3>
+
+            <div class="detail-meta-card">
+                <div class="detail-meta-row">
+                    <span class="detail-meta-label" data-i18n="Tags.title">タイトル</span>
+                    <span id="detailSongTitle" class="detail-meta-val bold"></span>
+                </div>
+                <div class="detail-meta-row">
+                    <span class="detail-meta-label" data-i18n="Integrity.th_file">ファイル</span>
+                    <span id="detailFilename" class="detail-meta-val mono"></span>
+                </div>
+                <div class="detail-meta-row">
+                    <span class="detail-meta-label" data-i18n="Integrity.th_field">項目</span>
+                    <span id="detailFieldBadge" class="field-pill"></span>
+                </div>
+            </div>
+
+            <div class="detail-compare-grid">
+                <div class="detail-compare-panel db">
+                    <div class="detail-panel-header">
+                        <span class="detail-panel-badge db" data-i18n="Integrity.th_db_val">DB上の値</span>
+                    </div>
+                    <pre id="detailDbValue" class="detail-value-box"></pre>
+                </div>
+
+                <div class="detail-compare-panel tag">
+                    <div class="detail-panel-header">
+                        <span class="detail-panel-badge tag" data-i18n="Integrity.th_tag_val">MP3タグ上の値</span>
+                    </div>
+                    <pre id="detailTagValue" class="detail-value-box"></pre>
+                </div>
+            </div>
+
+            <div class="detail-modal-actions">
+                <button type="button" id="btnDetailOverwriteDb" class="btn-modal-overwrite db">
+                    <span class="btn-main-label" data-i18n="Integrity.btn_overwrite_with_db">DB上の値で上書き</span>
+                    <span class="btn-sub-hint" data-i18n="Integrity.hint_overwrite_db">DB上の値でMP3ファイルのタグを上書きします</span>
+                </button>
+                <button type="button" id="btnDetailOverwriteTag" class="btn-modal-overwrite tag">
+                    <span class="btn-main-label" data-i18n="Integrity.btn_overwrite_with_tag">MP3タグ上の値で上書き</span>
+                    <span class="btn-sub-hint" data-i18n="Integrity.hint_overwrite_tag">MP3タグ上の値でデータベース(DB)を上書きします</span>
+                </button>
+            </div>
+
+            <div class="detail-modal-footer">
+                <button type="button" id="btnCloseDetailModal" class="btn-tool-secondary" style="padding: 10px 28px;" data-i18n="Common.close">閉じる</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="toast"></div>
 
     <script src="js/integrity/main.js"></script>
     <script src="js/theme.js"></script>
