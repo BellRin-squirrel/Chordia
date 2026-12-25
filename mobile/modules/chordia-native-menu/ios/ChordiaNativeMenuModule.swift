@@ -250,18 +250,36 @@ private enum ChordiaMenuBuilder {
 
       if item["isSubmenu"] == "true" {
         let subItems = childrenByParent[key] ?? []
-        let subActions: [UIAction] = subItems.compactMap { sub in
+        var subSections: [[UIMenuElement]] = [[]]
+        for sub in subItems {
           let subKey = sub["key"] ?? ""
           let subTitle = sub["title"] ?? ""
-          if subKey.isEmpty || subTitle.isEmpty { return nil }
+          if subKey.isEmpty || subTitle.isEmpty { continue }
+
+          if sub["dividerBefore"] == "true" && !(subSections.last?.isEmpty ?? true) {
+            subSections.append([])
+          }
+
           let subIcon = sub["icon"].flatMap { UIImage(systemName: $0) }
           let isSubDestructive = sub["destructive"] == "true"
           let subAttrs: UIMenuElement.Attributes = isSubDestructive ? [.destructive] : []
-          return UIAction(title: subTitle, image: subIcon, attributes: subAttrs) { _ in
+          let subAction = UIAction(title: subTitle, image: subIcon, attributes: subAttrs) { _ in
             onSelect(subKey)
           }
+          subSections[subSections.count - 1].append(subAction)
         }
-        let subMenu = UIMenu(title: title, image: icon, children: subActions)
+
+        let subMenuGroups: [UIMenuElement] = subSections
+          .filter { !$0.isEmpty }
+          .map { UIMenu(title: "", options: .displayInline, children: $0) }
+        let subMenuChildren: [UIMenuElement]
+        if subMenuGroups.count == 1, let singleGroup = subMenuGroups.first as? UIMenu {
+          subMenuChildren = singleGroup.children
+        } else {
+          subMenuChildren = subMenuGroups
+        }
+
+        let subMenu = UIMenu(title: title, image: icon, children: subMenuChildren)
         sections[sections.count - 1].append(subMenu)
       } else {
         let isDestructive = item["destructive"] == "true"
@@ -452,7 +470,6 @@ public final class ChordiaNativeContextMenuView: ExpoView, UIContextMenuInteract
   let onMenuItemSelected = EventDispatcher()
   let onPreviewPress = EventDispatcher()
 
-  // Fabric が追跡する self ではなく、この内側コンテナを持ち上げることでアンマウント時のインデックスズレを防ぐ
   private let innerContainer = UIView()
   private var currentItems: [[String: String]] = []
   private var previewBgColor: UIColor?
@@ -499,7 +516,6 @@ public final class ChordiaNativeContextMenuView: ExpoView, UIContextMenuInteract
     previewCornerRadius = (radius != nil && radius! >= 0) ? radius! : 16.0
   }
 
-  // 長押しメニュー確定時に React Native 側の進行中タッチ（onPress 等）を確実にキャンセルする
   private func cancelReactTouchHandlers() {
     var current: UIView? = self
     while let view = current {
@@ -624,7 +640,7 @@ public final class ChordiaNativeContextMenuView: ExpoView, UIContextMenuInteract
 }
 
 public final class ChordiaNativeMenuModule: Module {
-  private func findTopViewController() -> UIViewController? {
+  private func findTopViewController() -> (vc: UIViewController?, isTransitioning: Bool) {
     let scenes = UIApplication.shared.connectedScenes
       .compactMap { $0 as? UIWindowScene }
       .filter { $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive }
@@ -633,9 +649,100 @@ public final class ChordiaNativeMenuModule: Module {
       .first { $0.isKeyWindow } ?? scenes.flatMap { $0.windows }.first
     var top = keyWindow?.rootViewController
     while let presented = top?.presentedViewController {
+      if presented.isBeingDismissed || presented.isBeingPresented {
+        return (top, true)
+      }
       top = presented
     }
-    return top
+    return (top, false)
+  }
+
+  private func presentViewControllerWithRetry(
+    _ viewController: UIViewController,
+    retriesLeft: Int,
+    onFailure: @escaping () -> Void
+  ) {
+    let result = findTopViewController()
+    if result.isTransitioning && retriesLeft > 0 {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+        self.presentViewControllerWithRetry(viewController, retriesLeft: retriesLeft - 1, onFailure: onFailure)
+      }
+      return
+    }
+    guard let topVC = result.vc else {
+      onFailure()
+      return
+    }
+    topVC.present(viewController, animated: true)
+  }
+
+  private func presentTextPromptInternal(
+    title: String,
+    message: String?,
+    placeholder: String?,
+    defaultValue: String?,
+    confirmTitle: String,
+    cancelTitle: String,
+    allowEmpty: Bool,
+    keyboardType: String?,
+    promise: Promise
+  ) {
+    let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+    var observer: NSObjectProtocol?
+
+    let cleanup = {
+      if let obs = observer {
+        NotificationCenter.default.removeObserver(obs)
+        observer = nil
+      }
+    }
+
+    let cancelAction = UIAlertAction(title: cancelTitle, style: .cancel) { _ in
+      cleanup()
+      promise.resolve(nil)
+    }
+
+    let confirmAction = UIAlertAction(title: confirmTitle, style: .default) { _ in
+      cleanup()
+      let text = alert.textFields?.first?.text ?? ""
+      promise.resolve(text)
+    }
+
+    if !allowEmpty {
+      let initialTrimmed = (defaultValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+      confirmAction.isEnabled = !initialTrimmed.isEmpty
+    }
+
+    alert.addTextField { textField in
+      textField.placeholder = placeholder
+      textField.text = defaultValue
+      textField.clearButtonMode = .whileEditing
+      textField.returnKeyType = .done
+      if keyboardType == "number-pad" || keyboardType == "numeric" {
+        textField.keyboardType = .numberPad
+      } else if keyboardType == "decimal-pad" {
+        textField.keyboardType = .decimalPad
+      }
+      if !allowEmpty {
+        observer = NotificationCenter.default.addObserver(
+          forName: UITextField.textDidChangeNotification,
+          object: textField,
+          queue: .main
+        ) { [weak confirmAction, weak textField] _ in
+          let currentText = textField?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+          confirmAction?.isEnabled = !currentText.isEmpty
+        }
+      }
+    }
+
+    alert.addAction(cancelAction)
+    alert.addAction(confirmAction)
+    alert.preferredAction = confirmAction
+
+    presentViewControllerWithRetry(alert, retriesLeft: 6) {
+      cleanup()
+      promise.resolve(nil)
+    }
   }
 
   public func definition() -> ModuleDefinition {
@@ -644,6 +751,43 @@ public final class ChordiaNativeMenuModule: Module {
     AsyncFunction("requestLocalNetworkPermission") { (promise: Promise) in
       ChordiaLocalNetworkPermissionRequester.shared.request { status in
         promise.resolve(status)
+      }
+    }
+
+    AsyncFunction("showAlert") { (
+      title: String,
+      message: String?,
+      buttons: [[String: String]],
+      promise: Promise
+    ) in
+      DispatchQueue.main.async {
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+
+        if buttons.isEmpty {
+          alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in
+            promise.resolve(0)
+          })
+        } else {
+          for (index, btn) in buttons.enumerated() {
+            let btnTitle = (btn["text"]?.isEmpty == false) ? btn["text"]! : "OK"
+            let styleStr = btn["style"] ?? "default"
+            let actionStyle: UIAlertAction.Style
+            if styleStr == "cancel" {
+              actionStyle = .cancel
+            } else if styleStr == "destructive" {
+              actionStyle = .destructive
+            } else {
+              actionStyle = .default
+            }
+            alert.addAction(UIAlertAction(title: btnTitle, style: actionStyle) { _ in
+              promise.resolve(index)
+            })
+          }
+        }
+
+        self.presentViewControllerWithRetry(alert, retriesLeft: 6) {
+          promise.resolve(-1)
+        }
       }
     }
 
@@ -657,54 +801,43 @@ public final class ChordiaNativeMenuModule: Module {
       promise: Promise
     ) in
       DispatchQueue.main.async {
-        guard let rootVC = self.findTopViewController() else {
-          promise.resolve(nil)
-          return
-        }
+        self.presentTextPromptInternal(
+          title: title,
+          message: message,
+          placeholder: placeholder,
+          defaultValue: defaultValue,
+          confirmTitle: confirmTitle,
+          cancelTitle: cancelTitle,
+          allowEmpty: false,
+          keyboardType: nil,
+          promise: promise
+        )
+      }
+    }
 
-        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        var observer: NSObjectProtocol?
-
-        let cleanup = {
-          if let obs = observer {
-            NotificationCenter.default.removeObserver(obs)
-            observer = nil
-          }
-        }
-
-        let cancelAction = UIAlertAction(title: cancelTitle, style: .cancel) { _ in
-          cleanup()
-          promise.resolve(nil)
-        }
-
-        let confirmAction = UIAlertAction(title: confirmTitle, style: .default) { _ in
-          cleanup()
-          let text = alert.textFields?.first?.text ?? ""
-          promise.resolve(text)
-        }
-
-        let initialTrimmed = (defaultValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        confirmAction.isEnabled = !initialTrimmed.isEmpty
-
-        alert.addTextField { textField in
-          textField.placeholder = placeholder
-          textField.text = defaultValue
-          textField.clearButtonMode = .whileEditing
-          textField.returnKeyType = .done
-          observer = NotificationCenter.default.addObserver(
-            forName: UITextField.textDidChangeNotification,
-            object: textField,
-            queue: .main
-          ) { [weak confirmAction, weak textField] _ in
-            let currentText = textField?.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            confirmAction?.isEnabled = !currentText.isEmpty
-          }
-        }
-
-        alert.addAction(cancelAction)
-        alert.addAction(confirmAction)
-        alert.preferredAction = confirmAction
-        rootVC.present(alert, animated: true)
+    AsyncFunction("showTextInputAlert") { (
+      title: String,
+      message: String?,
+      placeholder: String?,
+      defaultValue: String?,
+      confirmTitle: String,
+      cancelTitle: String,
+      allowEmpty: Bool,
+      keyboardType: String?,
+      promise: Promise
+    ) in
+      DispatchQueue.main.async {
+        self.presentTextPromptInternal(
+          title: title,
+          message: message,
+          placeholder: placeholder,
+          defaultValue: defaultValue,
+          confirmTitle: confirmTitle,
+          cancelTitle: cancelTitle,
+          allowEmpty: allowEmpty,
+          keyboardType: keyboardType,
+          promise: promise
+        )
       }
     }
 

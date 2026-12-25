@@ -561,4 +561,9 @@ export const ja: Record<string, string> = {
   sync_local_network_denied_title: 'ローカルネットワークの権限が必要です',
   sync_local_network_denied_desc: 'PCとLAN同期するには、端末の「設定」からChordiaの「ローカルネットワーク」へのアクセスを許可してください。',
   open_settings_btn: '設定を開く',
+
+  bulk_add_to_playlist: '一括追加',
+  song_info_saved_alert: '楽曲情報を保存しました。',
+  pin_added_alert: '「{name}」をピン留めしました。',
+  pin_removed_alert: '「{name}」のピン留めを解除しました。',
 };

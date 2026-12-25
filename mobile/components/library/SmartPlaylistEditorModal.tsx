@@ -1,10 +1,40 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
-  View, Text, TextInput, TouchableOpacity, ScrollView, Modal, 
+  View, Text, TouchableOpacity, ScrollView, Modal, 
   TouchableWithoutFeedback, StyleSheet, useWindowDimensions, KeyboardAvoidingView, Platform 
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
+import {
+  Button as SwiftUIButton,
+  Host as SwiftUIHost,
+  Menu as SwiftUIMenu,
+  RNHostView,
+} from '@expo/ui/swift-ui';
+import {
+  buttonBorderShape,
+  buttonStyle,
+  controlSize,
+  foregroundStyle,
+  frame,
+  labelStyle,
+} from '@expo/ui/swift-ui/modifiers';
 import { t } from '../../utils/i18n';
+import { GlassActionButton } from '../ui/GlassActionButton';
+import { GlassTextInput } from '../ui/GlassTextInput';
+import { showNativeAlert, showNativeTextPrompt } from '../../modules/chordia-native-menu';
+
+const toSwiftUIColor = (color: string) => {
+  if (!color) return '#007AFF';
+  const rgbMatch = color.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (rgbMatch) {
+    const hex = [rgbMatch[1], rgbMatch[2], rgbMatch[3]]
+      .map((n) => Math.max(0, Math.min(255, parseInt(n, 10))).toString(16).padStart(2, '0'))
+      .join('');
+    return `#${hex}`;
+  }
+  return color;
+};
 
 const createDefaultFilter = (tag: string = 'artist'): any => {
   const isNum = ['year', 'track', 'disc', 'bpm'].includes(tag);
@@ -28,6 +58,10 @@ export const SmartPlaylistEditorModal = ({
 }: any) => {
   const { width } = useWindowDimensions();
   const isLandscape = width > 500;
+  const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
+  const swiftUIColor = toSwiftUIColor(themeColor);
+  const swiftUITextColor = toSwiftUIColor(dynamicStyles.text || '#ffffff');
+  const swiftUISubColor = toSwiftUIColor(dynamicStyles.subText || '#8e8e93');
 
   const [playlistName, setPlaylistName] = useState('');
   const [rootGroup, setRootGroup] = useState<any>(createDefaultGroup());
@@ -96,7 +130,7 @@ export const SmartPlaylistEditorModal = ({
   const handleSave = () => {
     const finalName = (hasPresetName ? initialName : playlistName).trim();
     if (mode === 'CREATE' && !finalName) {
-      alert(t('new_playlist_modal_desc', language));
+      showNativeAlert(t('alert_timer_error_title', language), t('new_playlist_modal_desc', language));
       return;
     }
     onSave(finalName, rootGroup);
@@ -204,22 +238,130 @@ export const SmartPlaylistEditorModal = ({
     setRootGroup((prev: any) => updateItemInGroup(prev, path, (group) => ({ ...group, match })));
   };
 
+  const handleNativeValuePrompt = async (
+    title: string,
+    placeholder: string,
+    currentValue: string,
+    isNumeric: boolean,
+    onConfirm: (nextVal: string) => void
+  ) => {
+    const res = await showNativeTextPrompt({
+      title,
+      placeholder,
+      defaultValue: currentValue,
+      confirmTitle: t('confirm', language),
+      cancelTitle: t('cancel', language),
+      allowEmpty: true,
+      keyboardType: isNumeric ? 'number-pad' : 'default',
+    });
+    if (res !== null) {
+      onConfirm(res);
+    }
+  };
+
+  const renderNativeSelectButton = (
+    currentKey: string,
+    currentLabel: string,
+    pickerTitle: string,
+    options: { key: string; label: string }[],
+    onSelect: (key: string) => void,
+    minWidth: number = 80
+  ) => {
+    const buttonVisual = (
+      <View
+        style={[
+          s.selectBtn,
+          {
+            borderColor: dynamicStyles.border,
+            borderWidth: useLiquidGlass ? 0 : 1,
+            backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.bg,
+            minWidth,
+            overflow: 'hidden',
+          },
+        ]}
+      >
+        {useLiquidGlass && (
+          <GlassView
+            pointerEvents="none"
+            glassEffectStyle="regular"
+            isInteractive
+            colorScheme={isDark ? 'dark' : 'light'}
+            style={StyleSheet.absoluteFill}
+          />
+        )}
+        <Text style={[s.selectBtnText, { color: dynamicStyles.text }]} numberOfLines={1}>
+          {currentLabel}
+        </Text>
+        <Ionicons name="chevron-down" size={12} color={dynamicStyles.subText} />
+      </View>
+    );
+
+    if (Platform.OS === 'ios') {
+      return (
+        <SwiftUIHost matchContents colorScheme={isDark ? 'dark' : 'light'}>
+          <SwiftUIMenu label={<RNHostView matchContents>{buttonVisual}</RNHostView>}>
+            {options.map((opt) => (
+              <SwiftUIButton
+                key={opt.key}
+                label={opt.label}
+                systemImage={opt.key === currentKey ? 'checkmark' : undefined}
+                onPress={() => onSelect(opt.key)}
+              />
+            ))}
+          </SwiftUIMenu>
+        </SwiftUIHost>
+      );
+    }
+
+    return (
+      <TouchableOpacity onPress={() => openPicker(pickerTitle, options, onSelect)} activeOpacity={0.7}>
+        {buttonVisual}
+      </TouchableOpacity>
+    );
+  };
+
   const renderFilterRow = (filter: any, path: number[], canDelete: boolean) => {
     const tagObj = tagOptions.find(tObj => tObj.key === filter.tag) || tagOptions[0];
     const isNum = tagObj.type === 'number';
     const ops = isNum ? numberOperators : stringOperators;
     const currentOp = ops.find(o => o.key === filter.op) || ops[0];
     const isRange = filter.op === 'range';
+    const inputBg = isDark ? 'rgba(44,44,46,0.7)' : 'rgba(242,242,247,0.9)';
+
+    const singleVal = filter.val !== undefined && filter.val !== null ? String(filter.val) : '';
+    const minVal = Array.isArray(filter.val) ? String(filter.val[0] ?? '') : '';
+    const maxVal = Array.isArray(filter.val) ? String(filter.val[1] ?? '') : '';
 
     return (
-      <View key={path.join('-')} style={[s.filterRow, { borderColor: dynamicStyles.border, backgroundColor: dynamicStyles.card }]}>
-        <TouchableOpacity 
-          style={[s.selectBtn, { borderColor: dynamicStyles.border, backgroundColor: dynamicStyles.bg }]}
-          onPress={() => openPicker(t('smart_select_field', language), tagOptions, (k) => handleFilterChange(path, 'tag', k))}
-        >
-          <Text style={[s.selectBtnText, { color: dynamicStyles.text }]} numberOfLines={1}>{tagObj.label}</Text>
-          <Ionicons name="chevron-down" size={12} color={dynamicStyles.subText} />
-        </TouchableOpacity>
+      <View
+        key={path.join('-')}
+        style={[
+          s.filterRow,
+          {
+            borderColor: dynamicStyles.border,
+            borderWidth: useLiquidGlass ? 0 : 1,
+            backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card,
+            overflow: 'hidden',
+          },
+        ]}
+      >
+        {useLiquidGlass && (
+          <GlassView
+            pointerEvents="none"
+            glassEffectStyle="regular"
+            colorScheme={isDark ? 'dark' : 'light'}
+            style={StyleSheet.absoluteFill}
+          />
+        )}
+
+        {renderNativeSelectButton(
+          tagObj.key,
+          tagObj.label,
+          t('smart_select_field', language),
+          tagOptions,
+          (k) => handleFilterChange(path, 'tag', k),
+          80
+        )}
 
         {t('smart_particle_ga', language).trim() !== '' && (
           <Text style={[s.particleText, { color: dynamicStyles.subText }]}>{t('smart_particle_ga', language)}</Text>
@@ -227,36 +369,187 @@ export const SmartPlaylistEditorModal = ({
 
         {isRange ? (
           <View style={s.rangeInputGroup}>
-            <TextInput 
-              style={[s.textInputSmall, { color: dynamicStyles.text, borderColor: dynamicStyles.border, backgroundColor: dynamicStyles.bg }]}
-              value={Array.isArray(filter.val) ? String(filter.val[0] ?? '') : ''}
-              onChangeText={(textVal) => {
-                const current = Array.isArray(filter.val) ? [...filter.val] : ['', ''];
-                current[0] = textVal;
-                handleFilterChange(path, 'val', current);
-              }}
-              placeholder={t('smart_placeholder_min', language)}
-              placeholderTextColor={dynamicStyles.subText}
-              keyboardType={isNum ? 'number-pad' : 'default'}
-            />
-            <Text style={{ color: dynamicStyles.subText, fontSize: 11 }}>{t('smart_particle_to', language)}</Text>
-            <TextInput 
-              style={[s.textInputSmall, { color: dynamicStyles.text, borderColor: dynamicStyles.border, backgroundColor: dynamicStyles.bg }]}
-              value={Array.isArray(filter.val) ? String(filter.val[1] ?? '') : ''}
-              onChangeText={(textVal) => {
-                const current = Array.isArray(filter.val) ? [...filter.val] : ['', ''];
-                current[1] = textVal;
-                handleFilterChange(path, 'val', current);
-              }}
-              placeholder={t('smart_placeholder_max', language)}
-              placeholderTextColor={dynamicStyles.subText}
-              keyboardType={isNum ? 'number-pad' : 'default'}
-            />
+            {Platform.OS === 'ios' ? (
+              <>
+                <TouchableOpacity
+                  style={[
+                    s.textInputSmall,
+                    {
+                      borderColor: dynamicStyles.border,
+                      borderWidth: useLiquidGlass ? 0 : 1,
+                      backgroundColor: useLiquidGlass ? 'transparent' : inputBg,
+                      justifyContent: 'center',
+                      overflow: 'hidden',
+                    },
+                  ]}
+                  activeOpacity={0.7}
+                  onPress={() =>
+                    void handleNativeValuePrompt(
+                      `${tagObj.label} (${t('smart_placeholder_min', language)})`,
+                      t('smart_placeholder_min', language),
+                      minVal,
+                      isNum,
+                      (next) => {
+                        const current = Array.isArray(filter.val) ? [...filter.val] : ['', ''];
+                        current[0] = next;
+                        handleFilterChange(path, 'val', current);
+                      }
+                    )
+                  }
+                >
+                  {useLiquidGlass && (
+                    <GlassView
+                      pointerEvents="none"
+                      glassEffectStyle="regular"
+                      isInteractive
+                      colorScheme={isDark ? 'dark' : 'light'}
+                      style={StyleSheet.absoluteFill}
+                    />
+                  )}
+                  <Text
+                    style={{
+                      color: minVal ? dynamicStyles.text : dynamicStyles.subText,
+                      fontSize: 12,
+                      textAlign: 'center',
+                    }}
+                    numberOfLines={1}
+                  >
+                    {minVal || t('smart_placeholder_min', language)}
+                  </Text>
+                </TouchableOpacity>
+                <Text style={{ color: dynamicStyles.subText, fontSize: 11 }}>{t('smart_particle_to', language)}</Text>
+                <TouchableOpacity
+                  style={[
+                    s.textInputSmall,
+                    {
+                      borderColor: dynamicStyles.border,
+                      borderWidth: useLiquidGlass ? 0 : 1,
+                      backgroundColor: useLiquidGlass ? 'transparent' : inputBg,
+                      justifyContent: 'center',
+                      overflow: 'hidden',
+                    },
+                  ]}
+                  activeOpacity={0.7}
+                  onPress={() =>
+                    void handleNativeValuePrompt(
+                      `${tagObj.label} (${t('smart_placeholder_max', language)})`,
+                      t('smart_placeholder_max', language),
+                      maxVal,
+                      isNum,
+                      (next) => {
+                        const current = Array.isArray(filter.val) ? [...filter.val] : ['', ''];
+                        current[1] = next;
+                        handleFilterChange(path, 'val', current);
+                      }
+                    )
+                  }
+                >
+                  {useLiquidGlass && (
+                    <GlassView
+                      pointerEvents="none"
+                      glassEffectStyle="regular"
+                      isInteractive
+                      colorScheme={isDark ? 'dark' : 'light'}
+                      style={StyleSheet.absoluteFill}
+                    />
+                  )}
+                  <Text
+                    style={{
+                      color: maxVal ? dynamicStyles.text : dynamicStyles.subText,
+                      fontSize: 12,
+                      textAlign: 'center',
+                    }}
+                    numberOfLines={1}
+                  >
+                    {maxVal || t('smart_placeholder_max', language)}
+                  </Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              <>
+                <GlassTextInput
+                  isDark={isDark}
+                  backgroundColor={inputBg}
+                  containerStyle={[s.textInputSmall, { borderColor: dynamicStyles.border }]}
+                  inputStyle={{ color: dynamicStyles.text, fontSize: 12, textAlign: 'center', paddingHorizontal: 6 }}
+                  value={minVal}
+                  onChangeText={(textVal) => {
+                    const current = Array.isArray(filter.val) ? [...filter.val] : ['', ''];
+                    current[0] = textVal;
+                    handleFilterChange(path, 'val', current);
+                  }}
+                  placeholder={t('smart_placeholder_min', language)}
+                  placeholderTextColor={dynamicStyles.subText}
+                  keyboardType={isNum ? 'number-pad' : 'default'}
+                />
+                <Text style={{ color: dynamicStyles.subText, fontSize: 11 }}>{t('smart_particle_to', language)}</Text>
+                <GlassTextInput
+                  isDark={isDark}
+                  backgroundColor={inputBg}
+                  containerStyle={[s.textInputSmall, { borderColor: dynamicStyles.border }]}
+                  inputStyle={{ color: dynamicStyles.text, fontSize: 12, textAlign: 'center', paddingHorizontal: 6 }}
+                  value={maxVal}
+                  onChangeText={(textVal) => {
+                    const current = Array.isArray(filter.val) ? [...filter.val] : ['', ''];
+                    current[1] = textVal;
+                    handleFilterChange(path, 'val', current);
+                  }}
+                  placeholder={t('smart_placeholder_max', language)}
+                  placeholderTextColor={dynamicStyles.subText}
+                  keyboardType={isNum ? 'number-pad' : 'default'}
+                />
+              </>
+            )}
           </View>
+        ) : Platform.OS === 'ios' ? (
+          <TouchableOpacity
+            style={[
+              s.textInput,
+              {
+                borderColor: dynamicStyles.border,
+                borderWidth: useLiquidGlass ? 0 : 1,
+                backgroundColor: useLiquidGlass ? 'transparent' : inputBg,
+                justifyContent: 'center',
+                overflow: 'hidden',
+              },
+            ]}
+            activeOpacity={0.7}
+            onPress={() =>
+              void handleNativeValuePrompt(
+                tagObj.label,
+                t('smart_placeholder_val', language),
+                singleVal,
+                isNum,
+                (next) => handleFilterChange(path, 'val', next)
+              )
+            }
+          >
+            {useLiquidGlass && (
+              <GlassView
+                pointerEvents="none"
+                glassEffectStyle="regular"
+                isInteractive
+                colorScheme={isDark ? 'dark' : 'light'}
+                style={StyleSheet.absoluteFill}
+              />
+            )}
+            <Text
+              style={{
+                color: singleVal ? dynamicStyles.text : dynamicStyles.subText,
+                fontSize: 12,
+              }}
+              numberOfLines={1}
+            >
+              {singleVal || t('smart_placeholder_val', language)}
+            </Text>
+          </TouchableOpacity>
         ) : (
-          <TextInput 
-            style={[s.textInput, { color: dynamicStyles.text, borderColor: dynamicStyles.border, backgroundColor: dynamicStyles.bg }]}
-            value={filter.val !== undefined && filter.val !== null ? String(filter.val) : ''}
+          <GlassTextInput
+            isDark={isDark}
+            backgroundColor={inputBg}
+            containerStyle={[s.textInput, { borderColor: dynamicStyles.border }]}
+            inputStyle={{ color: dynamicStyles.text, fontSize: 12, paddingHorizontal: 8 }}
+            value={singleVal}
             onChangeText={(textVal) => handleFilterChange(path, 'val', textVal)}
             placeholder={t('smart_placeholder_val', language)}
             placeholderTextColor={dynamicStyles.subText}
@@ -264,13 +557,14 @@ export const SmartPlaylistEditorModal = ({
           />
         )}
 
-        <TouchableOpacity 
-          style={[s.selectBtn, { borderColor: dynamicStyles.border, backgroundColor: dynamicStyles.bg, minWidth: 85 }]}
-          onPress={() => openPicker(t('smart_select_condition', language), ops, (k) => handleFilterChange(path, 'op', k))}
-        >
-          <Text style={[s.selectBtnText, { color: dynamicStyles.text }]} numberOfLines={1}>{currentOp.label}</Text>
-          <Ionicons name="chevron-down" size={12} color={dynamicStyles.subText} />
-        </TouchableOpacity>
+        {renderNativeSelectButton(
+          currentOp.key,
+          currentOp.label,
+          t('smart_select_condition', language),
+          ops,
+          (k) => handleFilterChange(path, 'op', k),
+          85
+        )}
 
         <View style={s.actionBtnGroup}>
           <TouchableOpacity 
@@ -297,17 +591,28 @@ export const SmartPlaylistEditorModal = ({
     const isAll = group.match === 'all';
 
     return (
-      <View key={path.join('-') || 'root'} style={[s.groupBox, { borderColor: isRoot ? themeColor : dynamicStyles.border, backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)' }]}>
+      <View
+        key={path.join('-') || 'root'}
+        style={[
+          s.groupBox,
+          {
+            borderColor: isRoot ? themeColor : dynamicStyles.border,
+            backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)',
+          },
+        ]}
+      >
         <View style={s.groupHeader}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <TouchableOpacity 
+            <GlassActionButton
+              isDark={isDark}
+              glassTintColor={themeColor}
               style={[s.matchToggleBtn, { backgroundColor: themeColor }]}
               onPress={() => handleGroupMatchChange(path, isAll ? 'any' : 'all')}
             >
-              <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 12 }}>
+              <Text style={{ color: useLiquidGlass ? themeColor : '#fff', fontWeight: 'bold', fontSize: 12 }}>
                 {isAll ? t('smart_all_rules', language) : t('smart_any_rules', language)}
               </Text>
-            </TouchableOpacity>
+            </GlassActionButton>
             <Text style={[s.groupLabel, { color: dynamicStyles.text }]}>{t('smart_match_suffix', language)}</Text>
           </View>
 
@@ -338,7 +643,25 @@ export const SmartPlaylistEditorModal = ({
           style={{ width: isLandscape ? Math.min(width * 0.95, 760) : '100%', maxHeight: '90%', flexShrink: 1 }}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <View style={[s.modalCard, { backgroundColor: dynamicStyles.card, borderColor: dynamicStyles.border }]}>
+          <View
+            style={[
+              s.modalCard,
+              {
+                backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card,
+                borderColor: dynamicStyles.border,
+                borderWidth: useLiquidGlass ? 0 : 1.5,
+              },
+            ]}
+          >
+            {useLiquidGlass && (
+              <GlassView
+                pointerEvents="none"
+                glassEffectStyle="regular"
+                colorScheme={isDark ? 'dark' : 'light'}
+                style={StyleSheet.absoluteFill}
+              />
+            )}
+
             <View style={s.modalHeader}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0, marginRight: 10 }}>
                 <Ionicons name="flash" size={20} color={themeColor} />
@@ -353,9 +676,38 @@ export const SmartPlaylistEditorModal = ({
                   )}
                 </View>
               </View>
-              <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                <Ionicons name="close-circle" size={26} color={dynamicStyles.subText} />
-              </TouchableOpacity>
+
+              {Platform.OS === 'ios' ? (
+                <SwiftUIHost matchContents colorScheme={isDark ? 'dark' : 'light'}>
+                  <SwiftUIButton
+                    label={t('close', language)}
+                    systemImage="xmark"
+                    onPress={onClose}
+                    modifiers={[
+                      buttonStyle(useLiquidGlass ? 'glass' : 'bordered'),
+                      controlSize('regular'),
+                      labelStyle('iconOnly'),
+                      buttonBorderShape('circle'),
+                      foregroundStyle(swiftUISubColor),
+                    ]}
+                  />
+                </SwiftUIHost>
+              ) : (
+                <GlassActionButton
+                  isDark={isDark}
+                  onPress={onClose}
+                  style={{
+                    width: 34,
+                    height: 34,
+                    borderRadius: 17,
+                    backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)',
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                  }}
+                >
+                  <Ionicons name="close" size={18} color={dynamicStyles.subText} />
+                </GlassActionButton>
+              )}
             </View>
 
             {mode === 'CREATE' && !hasPresetName && (
@@ -363,14 +715,61 @@ export const SmartPlaylistEditorModal = ({
                 <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: 'bold', marginBottom: 4 }}>
                   {t('smart_name_label', language)}
                 </Text>
-                <TextInput 
-                  style={[s.nameInput, { color: dynamicStyles.text, borderColor: dynamicStyles.border, backgroundColor: dynamicStyles.bg === '#000000' ? '#2c2c2e' : '#f2f2f7' }]}
-                  value={playlistName}
-                  onChangeText={setPlaylistName}
-                  placeholder={t('smart_name_placeholder', language)}
-                  placeholderTextColor={dynamicStyles.subText}
-                  autoFocus
-                />
+                {Platform.OS === 'ios' ? (
+                  <TouchableOpacity
+                    style={[
+                      s.nameInput,
+                      {
+                        borderColor: dynamicStyles.border,
+                        borderWidth: useLiquidGlass ? 0 : 1,
+                        backgroundColor: useLiquidGlass ? 'transparent' : (isDark ? '#2c2c2e' : '#f2f2f7'),
+                        justifyContent: 'center',
+                        overflow: 'hidden',
+                      },
+                    ]}
+                    activeOpacity={0.7}
+                    onPress={() =>
+                      void handleNativeValuePrompt(
+                        t('smart_name_label', language),
+                        t('smart_name_placeholder', language),
+                        playlistName,
+                        false,
+                        (next) => setPlaylistName(next)
+                      )
+                    }
+                  >
+                    {useLiquidGlass && (
+                      <GlassView
+                        pointerEvents="none"
+                        glassEffectStyle="regular"
+                        isInteractive
+                        colorScheme={isDark ? 'dark' : 'light'}
+                        style={StyleSheet.absoluteFill}
+                      />
+                    )}
+                    <Text
+                      style={{
+                        color: playlistName ? dynamicStyles.text : dynamicStyles.subText,
+                        fontSize: 14,
+                      }}
+                      numberOfLines={1}
+                    >
+                      {playlistName || t('smart_name_placeholder', language)}
+                    </Text>
+                  </TouchableOpacity>
+                ) : (
+                  <GlassTextInput
+                    isDark={isDark}
+                    backgroundColor={isDark ? '#2c2c2e' : '#f2f2f7'}
+                    containerStyle={[s.nameInput, { borderColor: dynamicStyles.border }]}
+                    inputStyle={{ color: dynamicStyles.text, fontSize: 14, paddingHorizontal: 12 }}
+                    value={playlistName}
+                    onChangeText={setPlaylistName}
+                    placeholder={t('smart_name_placeholder', language)}
+                    placeholderTextColor={dynamicStyles.subText}
+                    autoFocus
+                  />
+                )}
               </View>
             )}
 
@@ -379,26 +778,70 @@ export const SmartPlaylistEditorModal = ({
             </ScrollView>
 
             <View style={s.modalFooter}>
-              <TouchableOpacity 
-                style={[s.footerBtn, { backgroundColor: isDark ? '#2c2c2e' : '#e5e7eb' }]}
-                onPress={onClose}
-              >
-                <Text style={{ color: dynamicStyles.text, fontWeight: 'bold', fontSize: 14 }}>{t('cancel', language)}</Text>
-              </TouchableOpacity>
+              {Platform.OS === 'ios' ? (
+                <>
+                  <SwiftUIHost
+                    style={{ height: 46, minWidth: 112 }}
+                    colorScheme={isDark ? 'dark' : 'light'}
+                  >
+                    <SwiftUIButton
+                      label={t('cancel', language)}
+                      onPress={onClose}
+                      modifiers={[
+                        buttonStyle(useLiquidGlass ? 'glass' : 'bordered'),
+                        buttonBorderShape('capsule'),
+                        controlSize('large'),
+                        foregroundStyle(swiftUITextColor),
+                        frame({ maxWidth: Infinity, maxHeight: Infinity }),
+                      ]}
+                    />
+                  </SwiftUIHost>
 
-              <TouchableOpacity 
-                style={[s.footerBtn, { backgroundColor: themeColor }]}
-                onPress={handleSave}
-              >
-                <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 14 }}>
-                  {mode === 'CREATE' ? t('create_btn', language) : t('save', language)}
-                </Text>
-              </TouchableOpacity>
+                  <SwiftUIHost
+                    style={{ height: 46, minWidth: 112 }}
+                    colorScheme={isDark ? 'dark' : 'light'}
+                  >
+                    <SwiftUIButton
+                      label={mode === 'CREATE' ? t('create_btn', language) : t('save', language)}
+                      onPress={handleSave}
+                      modifiers={[
+                        buttonStyle(useLiquidGlass ? 'glass' : 'bordered'),
+                        buttonBorderShape('capsule'),
+                        controlSize('large'),
+                        foregroundStyle(swiftUIColor),
+                        frame({ maxWidth: Infinity, maxHeight: Infinity }),
+                      ]}
+                    />
+                  </SwiftUIHost>
+                </>
+              ) : (
+                <>
+                  <GlassActionButton
+                    isDark={isDark}
+                    style={[s.footerBtn, { backgroundColor: isDark ? '#2c2c2e' : '#e5e7eb' }]}
+                    onPress={onClose}
+                  >
+                    <Text style={{ color: dynamicStyles.text, fontWeight: 'bold', fontSize: 14 }}>{t('cancel', language)}</Text>
+                  </GlassActionButton>
+
+                  <GlassActionButton
+                    isDark={isDark}
+                    glassTintColor={themeColor}
+                    style={[s.footerBtn, { backgroundColor: themeColor }]}
+                    onPress={handleSave}
+                  >
+                    <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 14 }}>
+                      {mode === 'CREATE' ? t('create_btn', language) : t('save', language)}
+                    </Text>
+                  </GlassActionButton>
+                </>
+              )}
             </View>
           </View>
         </KeyboardAvoidingView>
       </View>
 
+      {/* Android フォールバック用の選択モーダル */}
       <Modal visible={pickerConfig.visible} transparent animationType="none">
         <TouchableWithoutFeedback onPress={() => setPickerConfig(prev => ({ ...prev, visible: false }))}>
           <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 25 }}>
@@ -435,15 +878,15 @@ const s = StyleSheet.create({
   nameInput: { height: 42, borderRadius: 12, paddingHorizontal: 12, fontSize: 14, borderWidth: 1 },
   groupBox: { borderRadius: 16, padding: 12, borderWidth: 1.5, marginBottom: 8 },
   groupHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  matchToggleBtn: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 },
+  matchToggleBtn: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12 },
   groupLabel: { fontSize: 13, fontWeight: 'bold' },
   filterRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, padding: 8, borderRadius: 12, borderWidth: 1 },
-  selectBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 34, paddingHorizontal: 8, borderRadius: 8, borderWidth: 1, minWidth: 80, justifyContent: 'space-between' },
+  selectBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 34, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, minWidth: 80, justifyContent: 'space-between' },
   selectBtnText: { fontSize: 12, fontWeight: 'bold' },
   particleText: { fontSize: 12, fontWeight: 'bold' },
-  textInput: { flex: 1, minWidth: 90, height: 34, borderRadius: 8, paddingHorizontal: 8, fontSize: 12, borderWidth: 1 },
+  textInput: { flex: 1, minWidth: 90, height: 34, borderRadius: 10, paddingHorizontal: 10, fontSize: 12, borderWidth: 1 },
   rangeInputGroup: { flexDirection: 'row', alignItems: 'center', gap: 4, flex: 1, minWidth: 120 },
-  textInputSmall: { flex: 1, height: 34, borderRadius: 8, paddingHorizontal: 6, fontSize: 12, borderWidth: 1, textAlign: 'center' },
+  textInputSmall: { flex: 1, height: 34, borderRadius: 10, paddingHorizontal: 6, fontSize: 12, borderWidth: 1 },
   actionBtnGroup: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   iconBtn: { padding: 2 },
   modalFooter: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 14 },

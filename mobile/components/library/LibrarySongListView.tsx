@@ -30,6 +30,7 @@ import { MarqueeText } from '../MarqueeText';
 import { t, LanguageCode } from '../../utils/i18n';
 import { GlassActionButton } from '../ui/GlassActionButton';
 import { getAudioDurationSeconds } from '../../utils/id3Parser';
+import { getPlaylistSongs } from '../../utils/playlistEvaluator';
 import { MeasurableView } from './category/categoryTypes';
 import { LiquidSearchHeaderControl } from './LiquidSearchHeaderControl';
 import { PlaylistSwiftUIMenu } from './PlaylistSwiftUIMenu';
@@ -40,7 +41,6 @@ const DURATION_CACHE_KEY = 'chordia_song_durations_cache';
 const COLLECTION_DURATION_CACHE_KEY = 'chordia_collection_total_durations_cache';
 const SONG_ROW_HEIGHT = 72;
 
-// 画面を閉じて再び開いた際に 0ms でキャッシュ値を表示するためのメモリキャッシュ
 const memorySongDurationCache: Record<string, number> = {};
 const memoryCollectionDurationCache: Record<string, number> = {};
 
@@ -61,6 +61,13 @@ const formatCollectionTotalDuration = (totalSeconds: number, language: LanguageC
   return t('duration_days', language).replace('{value}', days);
 };
 
+interface PlaylistCandidateInfo {
+  id: string;
+  name: string;
+  isSmart: boolean;
+  fnames: Set<string>;
+}
+
 interface SongListRowProps {
   item: any;
   rowKey: string;
@@ -69,7 +76,10 @@ interface SongListRowProps {
   textColor: string;
   subTextColor: string;
   previewCardBgColor: string;
-  nativeMenuItems: NativeMenuItem[];
+  baseMenuItems: NativeMenuItem[];
+  playlistCandidates: PlaylistCandidateInfo[];
+  bulkAddLabel: string;
+  addToPlaylistLabel: string;
   AnimatedMenuButton: any;
   onPressRow: (item: any) => void;
   onLongPressRow: (
@@ -92,7 +102,10 @@ const SongListRow = React.memo<SongListRowProps>(({
   textColor,
   subTextColor,
   previewCardBgColor,
-  nativeMenuItems,
+  baseMenuItems,
+  playlistCandidates,
+  bulkAddLabel,
+  addToPlaylistLabel,
   AnimatedMenuButton,
   onPressRow,
   onLongPressRow,
@@ -106,6 +119,44 @@ const SongListRow = React.memo<SongListRowProps>(({
   const isLongPressedRef = useRef(false);
   const itemRef = useRef(item);
   itemRef.current = item;
+
+  const rowMenuItems = useMemo<NativeMenuItem[]>(() => {
+    if (Platform.OS !== 'ios') return baseMenuItems;
+    const songFname = item?.musicFilename?.split(/[\\/]/).pop()?.toLowerCase() || '';
+    const subPlaylistItems: NativeMenuItem[] = [];
+
+    if (songFname) {
+      for (const pl of playlistCandidates) {
+        if (!pl.fnames.has(songFname)) {
+          subPlaylistItems.push({
+            key: `add_pl_single:::${pl.id}`,
+            title: pl.name,
+            icon: pl.isSmart ? 'bolt' : 'music.note.list',
+            parentKey: 'add_pl',
+          });
+        }
+      }
+    }
+
+    subPlaylistItems.push({
+      key: 'add_pl_bulk',
+      title: bulkAddLabel,
+      icon: 'checklist',
+      dividerBefore: subPlaylistItems.length > 0 ? 'true' : 'false',
+      parentKey: 'add_pl',
+    });
+
+    return [
+      {
+        key: 'add_pl',
+        title: addToPlaylistLabel,
+        icon: 'plus.circle',
+        isSubmenu: 'true',
+      },
+      ...subPlaylistItems,
+      ...baseMenuItems,
+    ];
+  }, [item?.musicFilename, playlistCandidates, bulkAddLabel, addToPlaylistLabel, baseMenuItems]);
 
   const handlePressIn = () => {
     isLongPressedRef.current = false;
@@ -215,7 +266,7 @@ const SongListRow = React.memo<SongListRowProps>(({
       >
         <NativeContextMenu
           style={{ flex: 1, minWidth: 0 }}
-          items={nativeMenuItems}
+          items={rowMenuItems}
           previewBackgroundColor={previewCardBgColor}
           onMenuItemSelected={handleNativeSelect}
           onPreviewPress={handleNativePreviewPress}
@@ -248,7 +299,7 @@ const SongListRow = React.memo<SongListRowProps>(({
 
         <View collapsable={false} style={{ width: 38, height: 38, marginLeft: 8, flexShrink: 0 }}>
           <NativeMenuButton
-            items={nativeMenuItems}
+            items={rowMenuItems}
             iconName="ellipsis"
             iconSize={16}
             iconColor={textColor}
@@ -319,6 +370,7 @@ export const LibrarySongListView = ({
   playlistMenuActions, onOpenPlaylistRowActionSheet,
   isCurrentPlaylistPinned = false, onTogglePinPlaylist,
   songRowActions, activeMorphSongKey, onOpenSongRowActionSheet,
+  localPlaylists = [], localLibrary = [], allSongsCoverUri = null,
 }: any) => {
 
   const isPlaylist = currentSelectionType === 'PLAYLIST';
@@ -358,14 +410,35 @@ export const LibrarySongListView = ({
   });
   const [calculatedTotalSeconds, setCalculatedTotalSeconds] = useState<number | null>(null);
 
-  // iOS UIKit UIMenu に渡すメニュー項目配列（全行で同じ参照を共有して再生成を防ぐ）
-  const nativeMenuItems: NativeMenuItem[] = useMemo(
+  const playlistCandidates = useMemo<PlaylistCandidateInfo[]>(() => {
+    if (!Array.isArray(localPlaylists)) return [];
+    return localPlaylists
+      .filter((pl: any) => pl && !pl.isAll && pl.id !== 'all_songs')
+      .map((pl: any) => {
+        const fnames = new Set<string>();
+        if (pl.type === 'smart') {
+          getPlaylistSongs(pl, localLibrary).forEach((s: any) => {
+            const fn = s?.musicFilename?.split(/[\\/]/).pop()?.toLowerCase();
+            if (fn) fnames.add(fn);
+          });
+        } else if (Array.isArray(pl.music)) {
+          pl.music.forEach((m: any) => {
+            const raw = typeof m === 'string' ? m : (m?.musicFilename || m?.path || '');
+            const fn = raw.split(/[\\/]/).pop()?.toLowerCase();
+            if (fn) fnames.add(fn);
+          });
+        }
+        return {
+          id: pl.id,
+          name: pl.playlistName || 'Playlist',
+          isSmart: pl.type === 'smart',
+          fnames,
+        };
+      });
+  }, [localPlaylists, localLibrary]);
+
+  const baseMenuItems: NativeMenuItem[] = useMemo(
     () => [
-      {
-        key: 'add_pl',
-        title: t('add_to_playlist', language),
-        icon: 'plus.circle',
-      },
       {
         key: 'edit',
         title: t('edit_song_info', language),
@@ -398,7 +471,18 @@ export const LibrarySongListView = ({
     [language, showRemove]
   );
 
-  // コールバック参照を安定化して SongListRow の React.memo を維持する
+  const bulkAddLabel = t('bulk_add_to_playlist', language);
+  const addToPlaylistLabel = t('add_to_playlist', language);
+
+  const hasCurrentPlaylistSongCovers = useMemo(() => {
+    if (!showPlaylistHeaderMenu) return false;
+    return Array.isArray(songs) && songs.some((s: any) => Boolean(s?.localImageUri));
+  }, [showPlaylistHeaderMenu, songs]);
+
+  const hasCurrentPlaylistCustomCover = Boolean(
+    currentPlaylist?.isAll ? allSongsCoverUri : currentPlaylist?.localCoverImageUri
+  );
+
   const songsRef = useRef(songs);
   songsRef.current = songs;
   const collectionContextRef = useRef(collectionContext);
@@ -435,7 +519,6 @@ export const LibrarySongListView = ({
         return;
       }
 
-      // 1. コレクション単位のキャッシュを読み込み、最初はそのキャッシュを表示する
       let cachedColSec: number | null = initialMemCache;
       let storedCollectionCache: Record<string, number> = {};
       try {
@@ -453,7 +536,6 @@ export const LibrarySongListView = ({
         setCachedCollectionSeconds(cachedColSec);
       }
 
-      // 2. 各楽曲キャッシュを読み込む
       let storedSongCache: Record<string, number> = { ...memorySongDurationCache };
       try {
         const rawSong = await AsyncStorage.getItem(DURATION_CACHE_KEY);
@@ -464,7 +546,6 @@ export const LibrarySongListView = ({
         }
       } catch (e) {}
 
-      // 3. 再生時間の計算を開始する
       let hasNewSongEntries = false;
       let computedSum = 0;
 
@@ -498,7 +579,6 @@ export const LibrarySongListView = ({
         } catch (e) {}
       }
 
-      // 4. 計算結果がキャッシュと異なる（または未保存の）場合のみ表示を修正し、キャッシュも更新する
       const roundedComputed = Math.round(computedSum * 10) / 10;
       if (collectionCacheKey) {
         const isDifferent =
@@ -572,11 +652,20 @@ export const LibrarySongListView = ({
 
   const handleNativeMenuAction = useCallback((item: any, key: string) => {
     setTimeout(() => {
-      if (key === 'add_pl') songRowActionsRef.current?.onAddToPlaylist?.(item);
-      else if (key === 'edit') songRowActionsRef.current?.onEditSong?.(item);
-      else if (key === 'info') songRowActionsRef.current?.onViewInfo?.(item);
-      else if (key === 'remove_pl') songRowActionsRef.current?.onRemoveFromPlaylist?.(item);
-      else if (key === 'del_lib') songRowActionsRef.current?.onDeletePermanently?.(item);
+      if (key === 'add_pl_bulk' || key === 'add_pl') {
+        songRowActionsRef.current?.onAddToPlaylist?.(item);
+      } else if (key.startsWith('add_pl_single:::')) {
+        const playlistId = key.slice('add_pl_single:::'.length);
+        songRowActionsRef.current?.onAddToSinglePlaylist?.(item, playlistId);
+      } else if (key === 'edit') {
+        songRowActionsRef.current?.onEditSong?.(item);
+      } else if (key === 'info') {
+        songRowActionsRef.current?.onViewInfo?.(item);
+      } else if (key === 'remove_pl') {
+        songRowActionsRef.current?.onRemoveFromPlaylist?.(item);
+      } else if (key === 'del_lib') {
+        songRowActionsRef.current?.onDeletePermanently?.(item);
+      }
     }, 100);
   }, []);
 
@@ -603,7 +692,10 @@ export const LibrarySongListView = ({
           textColor={dynamicStyles.text}
           subTextColor={dynamicStyles.subText}
           previewCardBgColor={previewCardBgColor}
-          nativeMenuItems={nativeMenuItems}
+          baseMenuItems={baseMenuItems}
+          playlistCandidates={playlistCandidates}
+          bulkAddLabel={bulkAddLabel}
+          addToPlaylistLabel={addToPlaylistLabel}
           AnimatedMenuButton={AnimatedMenuButton}
           onPressRow={handlePressRow}
           onLongPressRow={handleLongPressRow}
@@ -618,7 +710,10 @@ export const LibrarySongListView = ({
       dynamicStyles.text,
       dynamicStyles.subText,
       previewCardBgColor,
-      nativeMenuItems,
+      baseMenuItems,
+      playlistCandidates,
+      bulkAddLabel,
+      addToPlaylistLabel,
       AnimatedMenuButton,
       handlePressRow,
       handleLongPressRow,
@@ -636,9 +731,16 @@ export const LibrarySongListView = ({
         language={language}
         compactPlain
         isPinned={isCurrentPlaylistPinned}
+        hasSongCovers={hasCurrentPlaylistSongCovers}
+        hasCustomCover={hasCurrentPlaylistCustomCover}
         onTogglePin={!currentPlaylist?.isAll ? () => onTogglePinPlaylist?.(currentPlaylist.id) : undefined}
         onRename={playlistMenuActions.onRename}
         onChangeCover={playlistMenuActions.onChangeCover}
+        onPickCoverFromPhotos={playlistMenuActions.onPickCoverFromPhotos}
+        onPickCoverFromCamera={playlistMenuActions.onPickCoverFromCamera}
+        onPickCoverFromFiles={playlistMenuActions.onPickCoverFromFiles}
+        onPickCoverFromSongs={playlistMenuActions.onPickCoverFromSongs}
+        onResetCover={playlistMenuActions.onResetCover}
         onEditRules={playlistMenuActions.onEditRules}
         onConvertToNormal={playlistMenuActions.onConvertToNormal}
         onEditSongs={playlistMenuActions.onEditSongs}
@@ -659,9 +761,16 @@ export const LibrarySongListView = ({
         language={language}
         controlSizeMode="extraLarge"
         isPinned={isCurrentPlaylistPinned}
+        hasSongCovers={hasCurrentPlaylistSongCovers}
+        hasCustomCover={hasCurrentPlaylistCustomCover}
         onTogglePin={!currentPlaylist?.isAll ? () => onTogglePinPlaylist?.(currentPlaylist.id) : undefined}
         onRename={playlistMenuActions.onRename}
         onChangeCover={playlistMenuActions.onChangeCover}
+        onPickCoverFromPhotos={playlistMenuActions.onPickCoverFromPhotos}
+        onPickCoverFromCamera={playlistMenuActions.onPickCoverFromCamera}
+        onPickCoverFromFiles={playlistMenuActions.onPickCoverFromFiles}
+        onPickCoverFromSongs={playlistMenuActions.onPickCoverFromSongs}
+        onResetCover={playlistMenuActions.onResetCover}
         onEditRules={playlistMenuActions.onEditRules}
         onConvertToNormal={playlistMenuActions.onConvertToNormal}
         onEditSongs={playlistMenuActions.onEditSongs}
@@ -791,7 +900,6 @@ export const LibrarySongListView = ({
           pointerEvents="none"
           style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100 }}
         >
-          {/* カバーアートの色彩を活かしたアンビエント背景 */}
           <Image
             source={heroArtSource}
             style={StyleSheet.absoluteFill}
@@ -813,7 +921,6 @@ export const LibrarySongListView = ({
 
       {renderFloatingBackButton()}
 
-      {/* 検索＋プレイリストメニュー統合カプセル */}
       <LiquidSearchHeaderControl
         isSearching={isSearching}
         onOpenSearch={onFocusSearch}

@@ -1,16 +1,44 @@
 import React, { useState } from 'react';
 import { 
   View, Text, FlatList, TouchableOpacity, Animated, Image, 
-  Modal, TouchableWithoutFeedback, ScrollView, TextInput, KeyboardAvoidingView, Platform 
+  Modal, TouchableWithoutFeedback, ScrollView, KeyboardAvoidingView, Platform, StyleSheet 
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
+import {
+  Button as SwiftUIButton,
+  Host as SwiftUIHost,
+} from '@expo/ui/swift-ui';
+import {
+  buttonBorderShape,
+  buttonStyle,
+  controlSize,
+  foregroundStyle,
+  frame,
+  labelStyle,
+} from '@expo/ui/swift-ui/modifiers';
 import { getPlaylistFirstArt, getPlaylistSongs } from '../../utils/playlistEvaluator';
 import { t } from '../../utils/i18n';
+import { GlassActionButton } from '../ui/GlassActionButton';
+import { GlassTextInput } from '../ui/GlassTextInput';
+import { SongCustomEqSection } from '../info/SongCustomEqSection';
 
 const DEFAULT_ICON = require('../../assets/images/icon.png');
 
+const toSwiftUIColor = (color: string) => {
+  if (!color) return '#007AFF';
+  const rgbMatch = color.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (rgbMatch) {
+    const hex = [rgbMatch[1], rgbMatch[2], rgbMatch[3]]
+      .map((n) => Math.max(0, Math.min(255, parseInt(n, 10))).toString(16).padStart(2, '0'))
+      .join('');
+    return `#${hex}`;
+  }
+  return color;
+};
+
 export const LibraryModals = ({
-  dynamicStyles, themeColor, isDark, isLandscape, width, insets,
+  dynamicStyles, themeColor, textColor = '#ffffff', isDark, isLandscape, width, insets,
   actionSheetSong, closeActionSheet, sheetAnim,
   currentSelectionType, currentPlaylist, handleRemoveFromCurrentPlaylist, handleDeleteSongPermanently,
   songInfoModalTarget, setSongInfoModalTarget,
@@ -18,12 +46,55 @@ export const LibraryModals = ({
   selectedPlaylistsForAdd, setSelectedPlaylistsForAdd, handleAddSongToPlaylists,
   editingSong, setEditingSong, editTitle, setEditTitle, editArtist, setEditArtist,
   editAlbum, setEditAlbum, editTrack, setEditTrack, editDisc, setEditDisc,
-  editYear, setEditYear, editLyric, setEditLyric, saveEditedSong,
+  editYear, setEditYear, editIsrc, setEditIsrc, editCustomEq, setEditCustomEq,
+  editLyric, setEditLyric, saveEditedSong,
   openEditSongModal, setAddToPlaylistSong,
   showPlaylistTypeIcon, localLibrary, AnimatedCancelButton, language = 'ja'
 }: any) => {
 
   const [confirmingSmartConvert, setConfirmingSmartConvert] = useState(false);
+  const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
+  const swiftUIColor = toSwiftUIColor(themeColor);
+  const swiftUISubColor = toSwiftUIColor(dynamicStyles.subText || '#8e8e93');
+  const inputBgColor = dynamicStyles.bg === '#000000' ? '#2c2c2e' : '#f2f2f7';
+
+  const renderLiquidCloseButton = (onPress: () => void) => {
+    if (Platform.OS === 'ios') {
+      return (
+        <SwiftUIHost matchContents colorScheme={isDark ? 'dark' : 'light'}>
+          <SwiftUIButton
+            label={t('close', language)}
+            systemImage="xmark"
+            onPress={onPress}
+            modifiers={[
+              buttonStyle(useLiquidGlass ? 'glass' : 'bordered'),
+              controlSize('regular'),
+              labelStyle('iconOnly'),
+              buttonBorderShape('circle'),
+              foregroundStyle(swiftUISubColor),
+            ]}
+          />
+        </SwiftUIHost>
+      );
+    }
+
+    return (
+      <GlassActionButton
+        isDark={isDark}
+        onPress={onPress}
+        style={{
+          width: 34,
+          height: 34,
+          borderRadius: 17,
+          backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)',
+          justifyContent: 'center',
+          alignItems: 'center',
+        }}
+      >
+        <Ionicons name="close" size={18} color={dynamicStyles.subText} />
+      </GlassActionButton>
+    );
+  };
 
   const handlePressAddBtn = () => {
     if (selectedPlaylistsForAdd.size === 0 || !addToPlaylistSong) return;
@@ -40,6 +111,14 @@ export const LibraryModals = ({
   const onConfirmConvertAndAdd = () => {
     setConfirmingSmartConvert(false);
     handleAddSongToPlaylists();
+  };
+
+  const editInputContainerStyle = {
+    height: 46,
+    borderRadius: 14,
+    borderWidth: useLiquidGlass ? 0 : 1,
+    borderColor: dynamicStyles.border,
+    overflow: 'hidden' as const,
   };
 
   return (
@@ -100,20 +179,37 @@ export const LibraryModals = ({
       </Modal>
 
       {/* 2. タグ情報ポップアップ */}
-      <Modal visible={!!songInfoModalTarget} transparent animationType="none">
+      <Modal visible={!!songInfoModalTarget} transparent animationType="none" supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
         <View style={{ 
           flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', alignItems: 'center', 
           paddingHorizontal: 20, paddingTop: Math.max(insets?.top || 0, 20), paddingBottom: Math.max(insets?.bottom || 0, 20) 
         }}>
-          <View style={{ width: '100%', maxWidth: 440, maxHeight: isLandscape ? '85%' : '70%', flexShrink: 1, backgroundColor: dynamicStyles.card, borderRadius: 24, padding: 22, borderWidth: 1.5, borderColor: dynamicStyles.border, overflow: 'hidden' }}>
+          <View style={{
+            width: '100%',
+            maxWidth: 440,
+            maxHeight: isLandscape ? '85%' : '75%',
+            flexShrink: 1,
+            backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card,
+            borderRadius: 24,
+            padding: 22,
+            borderWidth: useLiquidGlass ? 0 : 1.5,
+            borderColor: dynamicStyles.border,
+            overflow: 'hidden',
+          }}>
+            {useLiquidGlass && (
+              <GlassView
+                pointerEvents="none"
+                glassEffectStyle="regular"
+                colorScheme={isDark ? 'dark' : 'light'}
+                style={StyleSheet.absoluteFill}
+              />
+            )}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Ionicons name="information-circle" size={22} color={themeColor} />
                 <Text style={{ color: dynamicStyles.text, fontSize: 18, fontWeight: 'bold' }}>{t('tag_info_title', language)}</Text>
               </View>
-              <TouchableOpacity onPress={() => setSongInfoModalTarget(null)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                <Ionicons name="close-circle" size={26} color={dynamicStyles.subText} />
-              </TouchableOpacity>
+              {renderLiquidCloseButton(() => setSongInfoModalTarget(null))}
             </View>
 
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 15 }}>
@@ -123,7 +219,7 @@ export const LibraryModals = ({
                 <Text style={{ color: dynamicStyles.subText, fontSize: 13, marginTop: 2, textAlign: 'center' }}>{songInfoModalTarget?.artist || 'Unknown'}</Text>
               </View>
 
-              <View style={{ gap: 10, backgroundColor: dynamicStyles.bg === '#000000' ? '#2c2c2e' : '#f2f2f7', padding: 14, borderRadius: 16 }}>
+              <View style={{ gap: 10, backgroundColor: isDark ? 'rgba(44,44,46,0.7)' : 'rgba(242,242,247,0.85)', padding: 14, borderRadius: 16 }}>
                 {[
                   { l: t('album', language), v: songInfoModalTarget?.album },
                   { l: t('album_artist', language), v: songInfoModalTarget?.album_artist || songInfoModalTarget?.albumArtist },
@@ -133,6 +229,8 @@ export const LibraryModals = ({
                   { l: t('disc_number', language), v: songInfoModalTarget?.disc },
                   { l: t('release_year', language), v: songInfoModalTarget?.year },
                   { l: t('bpm', language), v: songInfoModalTarget?.bpm },
+                  { l: t('isrc_code', language), v: songInfoModalTarget?.isrc },
+                  { l: t('custom_equalizer', language), v: songInfoModalTarget?.customEqualizer?.name || (songInfoModalTarget?.customEqualizer ? t('custom_eq_custom', language) : undefined) },
                   { l: t('comment', language), v: songInfoModalTarget?.comment },
                   { l: t('filename', language), v: songInfoModalTarget?.musicFilename?.split(/[\\/]/).pop() },
                   { l: t('lyrics', language), v: songInfoModalTarget?.lyric ? t('registered', language) : t('none', language) },
@@ -150,7 +248,7 @@ export const LibraryModals = ({
         </View>
       </Modal>
 
-      {/* 3. プレイリスト選択モーダル */}
+      {/* 3. プレイリスト一括選択モーダル */}
       <Modal visible={!!addToPlaylistSong} transparent animationType="none" supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
         <View style={{ 
           flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', alignItems: 'center',
@@ -160,9 +258,21 @@ export const LibraryModals = ({
             width: isLandscape ? Math.min(width * 0.9, 600) : '90%',
             maxHeight: isLandscape ? '85%' : '70%',
             flexShrink: 1,
-            backgroundColor: dynamicStyles.card, borderRadius: 24, padding: 22,
-            borderWidth: 1.5, borderColor: dynamicStyles.border, overflow: 'hidden'
+            backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card,
+            borderRadius: 24,
+            padding: 22,
+            borderWidth: useLiquidGlass ? 0 : 1.5,
+            borderColor: dynamicStyles.border,
+            overflow: 'hidden'
           }}>
+            {useLiquidGlass && (
+              <GlassView
+                pointerEvents="none"
+                glassEffectStyle="regular"
+                colorScheme={isDark ? 'dark' : 'light'}
+                style={StyleSheet.absoluteFill}
+              />
+            )}
             {confirmingSmartConvert ? (
               <View style={{ paddingVertical: 10, alignItems: 'center' }}>
                 <Ionicons name="warning-outline" size={50} color="#f59e0b" style={{ marginBottom: 12 }} />
@@ -174,18 +284,21 @@ export const LibraryModals = ({
                 </Text>
 
                 <View style={{ flexDirection: 'row', gap: 10, width: '100%' }}>
-                  <TouchableOpacity
+                  <GlassActionButton
+                    isDark={isDark}
                     style={{ flex: 1, height: 48, borderRadius: 24, backgroundColor: isDark ? '#2c2c2e' : '#e5e7eb', justifyContent: 'center', alignItems: 'center' }}
                     onPress={() => setConfirmingSmartConvert(false)}
                   >
                     <Text style={{ color: dynamicStyles.text, fontWeight: 'bold', fontSize: 14 }}>{t('back', language)}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
+                  </GlassActionButton>
+                  <GlassActionButton
+                    isDark={isDark}
+                    glassTintColor="#ef4444"
                     style={{ flex: 1.3, height: 48, borderRadius: 24, backgroundColor: '#ef4444', justifyContent: 'center', alignItems: 'center' }}
                     onPress={onConfirmConvertAndAdd}
                   >
                     <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 14 }}>{t('convert_and_add', language)}</Text>
-                  </TouchableOpacity>
+                  </GlassActionButton>
                 </View>
               </View>
             ) : (
@@ -197,9 +310,7 @@ export const LibraryModals = ({
                       {`「${addToPlaylistSong?.title || 'Track'}」${t('add_to_playlist_desc_single', language)}`}
                     </Text>
                   </View>
-                  <TouchableOpacity onPress={() => { setConfirmingSmartConvert(false); closeAddToPlaylistModal(); }} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} activeOpacity={0.6}>
-                    <Ionicons name="close-circle" size={28} color={dynamicStyles.subText} />
-                  </TouchableOpacity>
+                  {renderLiquidCloseButton(() => { setConfirmingSmartConvert(false); closeAddToPlaylistModal(); })}
                 </View>
 
                 <FlatList
@@ -225,7 +336,7 @@ export const LibraryModals = ({
                       <TouchableOpacity
                         style={{
                           flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 14,
-                          backgroundColor: dynamicStyles.bg === '#000000' ? '#2c2c2e' : '#f2f2f7',
+                          backgroundColor: isDark ? 'rgba(44,44,46,0.72)' : 'rgba(242,242,247,0.88)',
                           marginBottom: 10, borderWidth: 1, borderColor: isSelected ? themeColor : dynamicStyles.border
                         }}
                         onPress={() => {
@@ -256,7 +367,9 @@ export const LibraryModals = ({
                   }}
                 />
 
-                <TouchableOpacity
+                <GlassActionButton
+                  isDark={isDark}
+                  glassTintColor={selectedPlaylistsForAdd.size > 0 ? themeColor : undefined}
                   style={{
                     height: 50, borderRadius: 25, backgroundColor: selectedPlaylistsForAdd.size > 0 ? themeColor : '#6b7280',
                     justifyContent: 'center', alignItems: 'center', marginTop: 10,
@@ -265,10 +378,10 @@ export const LibraryModals = ({
                   disabled={selectedPlaylistsForAdd.size === 0}
                   onPress={handlePressAddBtn}
                 >
-                  <Text style={{ color: '#fff', fontSize: 15, fontWeight: 'bold' }}>
+                  <Text style={{ color: selectedPlaylistsForAdd.size > 0 && useLiquidGlass ? themeColor : '#fff', fontSize: 15, fontWeight: 'bold' }}>
                     {selectedPlaylistsForAdd.size > 0 ? `${selectedPlaylistsForAdd.size} ${t('add_selected_count', language)}` : t('select_playlist_btn', language)}
                   </Text>
-                </TouchableOpacity>
+                </GlassActionButton>
               </>
             )}
           </View>
@@ -276,7 +389,7 @@ export const LibraryModals = ({
       </Modal>
 
       {/* 4. 楽曲情報編集モーダル */}
-      <Modal visible={!!editingSong} transparent animationType="none">
+      <Modal visible={!!editingSong} transparent animationType="none" supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
         <KeyboardAvoidingView 
           style={{ 
             flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', alignItems: 'center', 
@@ -284,54 +397,211 @@ export const LibraryModals = ({
           }}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <View style={{ width: '100%', maxWidth: 460, maxHeight: isLandscape ? '85%' : '70%', flexShrink: 1, backgroundColor: dynamicStyles.card, borderRadius: 24, padding: 22, borderWidth: 1.5, borderColor: dynamicStyles.border, overflow: 'hidden' }}>
+          <View style={{
+            width: '100%',
+            maxWidth: 460,
+            maxHeight: isLandscape ? '88%' : '78%',
+            flexShrink: 1,
+            backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card,
+            borderRadius: 24,
+            padding: 22,
+            borderWidth: useLiquidGlass ? 0 : 1.5,
+            borderColor: dynamicStyles.border,
+            overflow: 'hidden'
+          }}>
+            {useLiquidGlass && (
+              <GlassView
+                pointerEvents="none"
+                glassEffectStyle="regular"
+                colorScheme={isDark ? 'dark' : 'light'}
+                style={StyleSheet.absoluteFill}
+              />
+            )}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }}>
               <Text style={{ color: dynamicStyles.text, fontSize: 18, fontWeight: 'bold' }}>{t('edit_song_title', language)}</Text>
-              <TouchableOpacity onPress={() => setEditingSong(null)}>
-                <Ionicons name="close-circle" size={26} color={dynamicStyles.subText} />
-              </TouchableOpacity>
+              {renderLiquidCloseButton(() => setEditingSong(null))}
             </View>
 
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 10 }}>
               <View style={{ gap: 12 }}>
                 <View>
-                  <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: 'bold', marginBottom: 4 }}>{t('song_title', language)}</Text>
-                  <TextInput style={{ height: 44, borderRadius: 12, paddingHorizontal: 12, backgroundColor: dynamicStyles.bg === '#000000' ? '#2c2c2e' : '#f2f2f7', color: dynamicStyles.text, fontSize: 14, borderWidth: 1, borderColor: dynamicStyles.border }} value={editTitle} onChangeText={setEditTitle} placeholderTextColor={dynamicStyles.subText} />
+                  <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: 'bold', marginBottom: 5, marginLeft: 4 }}>{t('song_title', language)}</Text>
+                  <GlassTextInput
+                    isDark={isDark}
+                    backgroundColor={inputBgColor}
+                    containerStyle={editInputContainerStyle}
+                    inputStyle={{ color: dynamicStyles.text, fontSize: 15, fontWeight: '600', paddingHorizontal: 14 }}
+                    value={editTitle}
+                    onChangeText={setEditTitle}
+                    placeholder={t('song_title_placeholder', language)}
+                    placeholderTextColor={dynamicStyles.subText}
+                  />
                 </View>
 
                 <View>
-                  <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: 'bold', marginBottom: 4 }}>{t('artist', language)}</Text>
-                  <TextInput style={{ height: 44, borderRadius: 12, paddingHorizontal: 12, backgroundColor: dynamicStyles.bg === '#000000' ? '#2c2c2e' : '#f2f2f7', color: dynamicStyles.text, fontSize: 14, borderWidth: 1, borderColor: dynamicStyles.border }} value={editArtist} onChangeText={setEditArtist} placeholderTextColor={dynamicStyles.subText} />
+                  <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: 'bold', marginBottom: 5, marginLeft: 4 }}>{t('artist', language)}</Text>
+                  <GlassTextInput
+                    isDark={isDark}
+                    backgroundColor={inputBgColor}
+                    containerStyle={editInputContainerStyle}
+                    inputStyle={{ color: dynamicStyles.text, fontSize: 15, paddingHorizontal: 14 }}
+                    value={editArtist}
+                    onChangeText={setEditArtist}
+                    placeholder={t('artist_placeholder', language)}
+                    placeholderTextColor={dynamicStyles.subText}
+                  />
                 </View>
 
                 <View>
-                  <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: 'bold', marginBottom: 4 }}>{t('album', language)}</Text>
-                  <TextInput style={{ height: 44, borderRadius: 12, paddingHorizontal: 12, backgroundColor: dynamicStyles.bg === '#000000' ? '#2c2c2e' : '#f2f2f7', color: dynamicStyles.text, fontSize: 14, borderWidth: 1, borderColor: dynamicStyles.border }} value={editAlbum} onChangeText={setEditAlbum} placeholderTextColor={dynamicStyles.subText} />
+                  <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: 'bold', marginBottom: 5, marginLeft: 4 }}>{t('album', language)}</Text>
+                  <GlassTextInput
+                    isDark={isDark}
+                    backgroundColor={inputBgColor}
+                    containerStyle={editInputContainerStyle}
+                    inputStyle={{ color: dynamicStyles.text, fontSize: 15, paddingHorizontal: 14 }}
+                    value={editAlbum}
+                    onChangeText={setEditAlbum}
+                    placeholder={t('album_placeholder', language)}
+                    placeholderTextColor={dynamicStyles.subText}
+                  />
                 </View>
 
                 <View style={{ flexDirection: 'row', gap: 10 }}>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: 'bold', marginBottom: 4 }}>{t('track_number', language)}</Text>
-                    <TextInput style={{ height: 44, borderRadius: 12, paddingHorizontal: 12, backgroundColor: dynamicStyles.bg === '#000000' ? '#2c2c2e' : '#f2f2f7', color: dynamicStyles.text, fontSize: 14, borderWidth: 1, borderColor: dynamicStyles.border }} value={editTrack} onChangeText={setEditTrack} keyboardType="number-pad" />
+                    <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: 'bold', marginBottom: 5, marginLeft: 4 }}>{t('track_number', language)}</Text>
+                    <GlassTextInput
+                      isDark={isDark}
+                      backgroundColor={inputBgColor}
+                      containerStyle={editInputContainerStyle}
+                      inputStyle={{ color: dynamicStyles.text, fontSize: 15, paddingHorizontal: 14 }}
+                      value={editTrack}
+                      onChangeText={setEditTrack}
+                      placeholder="1"
+                      placeholderTextColor={dynamicStyles.subText}
+                      keyboardType="number-pad"
+                    />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: 'bold', marginBottom: 4 }}>{t('disc_number', language)}</Text>
-                    <TextInput style={{ height: 44, borderRadius: 12, paddingHorizontal: 12, backgroundColor: dynamicStyles.bg === '#000000' ? '#2c2c2e' : '#f2f2f7', color: dynamicStyles.text, fontSize: 14, borderWidth: 1, borderColor: dynamicStyles.border }} value={editDisc} onChangeText={setEditDisc} keyboardType="number-pad" />
+                    <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: 'bold', marginBottom: 5, marginLeft: 4 }}>{t('disc_number', language)}</Text>
+                    <GlassTextInput
+                      isDark={isDark}
+                      backgroundColor={inputBgColor}
+                      containerStyle={editInputContainerStyle}
+                      inputStyle={{ color: dynamicStyles.text, fontSize: 15, paddingHorizontal: 14 }}
+                      value={editDisc}
+                      onChangeText={setEditDisc}
+                      placeholder="1"
+                      placeholderTextColor={dynamicStyles.subText}
+                      keyboardType="number-pad"
+                    />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: 'bold', marginBottom: 4 }}>{t('release_year', language)}</Text>
-                    <TextInput style={{ height: 44, borderRadius: 12, paddingHorizontal: 12, backgroundColor: dynamicStyles.bg === '#000000' ? '#2c2c2e' : '#f2f2f7', color: dynamicStyles.text, fontSize: 14, borderWidth: 1, borderColor: dynamicStyles.border }} value={editYear} onChangeText={setEditYear} keyboardType="number-pad" />
+                    <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: 'bold', marginBottom: 5, marginLeft: 4 }}>{t('release_year', language)}</Text>
+                    <GlassTextInput
+                      isDark={isDark}
+                      backgroundColor={inputBgColor}
+                      containerStyle={editInputContainerStyle}
+                      inputStyle={{ color: dynamicStyles.text, fontSize: 15, paddingHorizontal: 14 }}
+                      value={editYear}
+                      onChangeText={setEditYear}
+                      placeholder="2026"
+                      placeholderTextColor={dynamicStyles.subText}
+                      keyboardType="number-pad"
+                    />
                   </View>
                 </View>
 
                 <View>
-                  <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: 'bold', marginBottom: 4 }}>{t('lyrics', language)}</Text>
-                  <TextInput style={{ minHeight: 80, maxHeight: 150, borderRadius: 12, padding: 12, backgroundColor: dynamicStyles.bg === '#000000' ? '#2c2c2e' : '#f2f2f7', color: dynamicStyles.text, fontSize: 13, borderWidth: 1, borderColor: dynamicStyles.border, textAlignVertical: 'top' }} value={editLyric} onChangeText={setEditLyric} multiline />
+                  <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: 'bold', marginBottom: 5, marginLeft: 4 }}>{t('isrc_code', language)}</Text>
+                  <GlassTextInput
+                    isDark={isDark}
+                    backgroundColor={inputBgColor}
+                    containerStyle={editInputContainerStyle}
+                    inputStyle={{
+                      color: dynamicStyles.text,
+                      fontSize: 15,
+                      fontWeight: '600',
+                      paddingHorizontal: 14,
+                      fontVariant: ['tabular-nums'],
+                    }}
+                    value={editIsrc}
+                    onChangeText={(text) => setEditIsrc && setEditIsrc(text.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+                    placeholder="JPPO02100860"
+                    placeholderTextColor={dynamicStyles.subText}
+                    maxLength={12}
+                    autoCapitalize="characters"
+                    autoCorrect={false}
+                  />
                 </View>
 
-                <TouchableOpacity style={{ height: 48, borderRadius: 24, backgroundColor: themeColor, justifyContent: 'center', alignItems: 'center', marginTop: 10 }} onPress={saveEditedSong}>
-                  <Text style={{ color: '#fff', fontSize: 15, fontWeight: 'bold' }}>{t('save_changes_btn', language)}</Text>
-                </TouchableOpacity>
+                {setEditCustomEq && (
+                  <SongCustomEqSection
+                    value={editCustomEq}
+                    onChange={setEditCustomEq}
+                    dynamicStyles={dynamicStyles}
+                    themeColor={themeColor}
+                    textColor={textColor}
+                    isDark={isDark}
+                    isMulti={false}
+                    language={language}
+                  />
+                )}
+
+                <View>
+                  <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: 'bold', marginBottom: 5, marginLeft: 4 }}>{t('lyrics', language)}</Text>
+                  <GlassTextInput
+                    isDark={isDark}
+                    backgroundColor={inputBgColor}
+                    containerStyle={{
+                      minHeight: 100,
+                      maxHeight: 160,
+                      borderRadius: 14,
+                      borderWidth: useLiquidGlass ? 0 : 1,
+                      borderColor: dynamicStyles.border,
+                      overflow: 'hidden',
+                    }}
+                    inputStyle={{
+                      color: dynamicStyles.text,
+                      fontSize: 14,
+                      lineHeight: 20,
+                      padding: 14,
+                      textAlignVertical: 'top',
+                    }}
+                    value={editLyric}
+                    onChangeText={setEditLyric}
+                    placeholder={t('lyrics_placeholder', language)}
+                    placeholderTextColor={dynamicStyles.subText}
+                    multiline
+                  />
+                </View>
+
+                {Platform.OS === 'ios' ? (
+                  <SwiftUIHost
+                    style={{ width: '100%', height: 50, marginTop: 10 }}
+                    colorScheme={isDark ? 'dark' : 'light'}
+                  >
+                    <SwiftUIButton
+                      label={t('save_changes_btn', language)}
+                      onPress={saveEditedSong}
+                      modifiers={[
+                        buttonStyle(useLiquidGlass ? 'glass' : 'bordered'),
+                        buttonBorderShape('capsule'),
+                        controlSize('large'),
+                        foregroundStyle(swiftUIColor),
+                        frame({ maxWidth: Infinity, maxHeight: Infinity }),
+                      ]}
+                    />
+                  </SwiftUIHost>
+                ) : (
+                  <GlassActionButton
+                    isDark={isDark}
+                    glassTintColor={themeColor}
+                    style={{ height: 48, borderRadius: 24, backgroundColor: themeColor, justifyContent: 'center', alignItems: 'center', marginTop: 10 }}
+                    onPress={saveEditedSong}
+                  >
+                    <Text style={{ color: textColor, fontSize: 15, fontWeight: 'bold' }}>{t('save_changes_btn', language)}</Text>
+                  </GlassActionButton>
+                )}
               </View>
             </ScrollView>
           </View>

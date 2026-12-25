@@ -562,4 +562,9 @@ export const ko: Record<string, string> = {
   sync_local_network_denied_title: '로컬 네트워크 권한 필요',
   sync_local_network_denied_desc: 'PC와 LAN 동기화를 하려면 기기의 "설정"에서 Chordia의 "로컬 네트워크" 접근을 허용해 주세요.',
   open_settings_btn: '설정 열기',
+
+  bulk_add_to_playlist: '일괄 추가',
+  song_info_saved_alert: '곡 정보를 저장했습니다.',
+  pin_added_alert: '"{name}"을(를) 고정했습니다.',
+  pin_removed_alert: '"{name}" 고정을 해제했습니다.',
 };

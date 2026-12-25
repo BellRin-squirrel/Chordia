@@ -1,17 +1,42 @@
 import React, { useState, useRef } from 'react';
 import { 
   View, Text, TouchableOpacity, Image, ActivityIndicator, 
-  Platform, StyleSheet, Modal, Pressable, Alert, useWindowDimensions 
+  Platform, StyleSheet, Modal, Pressable, useWindowDimensions 
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
+import {
+  Button as SwiftUIButton,
+  Host as SwiftUIHost,
+  Menu as SwiftUIMenu,
+} from '@expo/ui/swift-ui';
+import {
+  buttonBorderShape,
+  buttonStyle,
+  controlSize,
+  foregroundStyle,
+  labelStyle,
+} from '@expo/ui/swift-ui/modifiers';
 import { styles } from '../../styles/styles';
 import { t } from '../../utils/i18n';
 import { MarqueeText } from '../MarqueeText';
 import { StagedSong } from './types';
 import { GlassActionButton } from '../ui/GlassActionButton';
+import { showNativeAlert } from '../../modules/chordia-native-menu';
 
 const DEFAULT_ICON = require('../../assets/images/icon.png');
+
+const toSwiftUIColor = (color: string) => {
+  if (!color) return '#007AFF';
+  const rgbMatch = color.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (rgbMatch) {
+    const hex = [rgbMatch[1], rgbMatch[2], rgbMatch[3]]
+      .map((n) => Math.max(0, Math.min(255, parseInt(n, 10))).toString(16).padStart(2, '0'))
+      .join('');
+    return `#${hex}`;
+  }
+  return color;
+};
 
 interface SyncLocalImportViewProps {
   dynamicStyles: any;
@@ -61,6 +86,7 @@ export const SyncLocalImportView: React.FC<SyncLocalImportViewProps> = ({
 }) => {
   const { width, height } = useWindowDimensions();
   const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
+  const swiftUIMenuColor = toSwiftUIColor(dynamicStyles.text);
 
   const [popoverConfig, setPopoverConfig] = useState<MenuPopoverConfig | null>(null);
   const menuBtnRefs = useRef<Record<string, View | null>>({});
@@ -78,7 +104,7 @@ export const SyncLocalImportView: React.FC<SyncLocalImportViewProps> = ({
   };
 
   const handleCancelAllStaged = () => {
-    Alert.alert(
+    showNativeAlert(
       t('cancel', language),
       language === 'ja'
         ? '追加待ちの曲をすべて破棄してキャンセルしますか？'
@@ -257,13 +283,13 @@ export const SyncLocalImportView: React.FC<SyncLocalImportViewProps> = ({
         </View>
       )}
 
-      {/* 楽曲リスト（行コンテナ＆メニューボタンのLiquidGlass対応） */}
+      {/* 楽曲リスト（行コンテナ＆メニューボタンのLiquidGlass / SwiftUIネイティブメニュー対応） */}
       <View style={{ gap: 8 }}>
         {stagedSongs.map(item => {
           const isSelected = selectedSongIds.has(item.id);
 
           return (
-            <TouchableOpacity
+            <View
               key={item.id}
               style={{
                 flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 16,
@@ -272,17 +298,6 @@ export const SyncLocalImportView: React.FC<SyncLocalImportViewProps> = ({
                 borderColor: isSelected ? themeColor : dynamicStyles.border,
                 overflow: 'hidden',
               }}
-              onPress={() => {
-                if (isSelectionMode) {
-                  const next = new Set(selectedSongIds);
-                  if (next.has(item.id)) next.delete(item.id);
-                  else next.add(item.id);
-                  setSelectedSongIds(next);
-                } else {
-                  openEditModal([item]);
-                }
-              }}
-              activeOpacity={0.7}
             >
               {useLiquidGlass && (
                 <GlassView
@@ -295,45 +310,88 @@ export const SyncLocalImportView: React.FC<SyncLocalImportViewProps> = ({
                 />
               )}
 
-              {isSelectionMode && (
-                <View style={{ marginRight: 10 }}>
-                  <Ionicons name={isSelected ? 'checkbox' : 'square-outline'} size={22} color={isSelected ? themeColor : dynamicStyles.subText} />
+              <TouchableOpacity
+                style={{ flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0, marginRight: isSelectionMode ? 0 : 10 }}
+                onPress={() => {
+                  if (isSelectionMode) {
+                    const next = new Set(selectedSongIds);
+                    if (next.has(item.id)) next.delete(item.id);
+                    else next.add(item.id);
+                    setSelectedSongIds(next);
+                  } else {
+                    openEditModal([item]);
+                  }
+                }}
+                activeOpacity={0.7}
+              >
+                {isSelectionMode && (
+                  <View style={{ marginRight: 10 }}>
+                    <Ionicons name={isSelected ? 'checkbox' : 'square-outline'} size={22} color={isSelected ? themeColor : dynamicStyles.subText} />
+                  </View>
+                )}
+
+                <Image 
+                  source={item.coverUri ? { uri: item.coverUri } : DEFAULT_ICON} 
+                  style={{ width: 44, height: 44, borderRadius: 8, marginRight: 12 }} 
+                />
+
+                <View style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
+                  <MarqueeText text={item.title || 'Untitled'} style={{ color: dynamicStyles.text, fontSize: 15, fontWeight: 'bold' }} />
+                  <View style={{ height: 2 }} />
+                  <MarqueeText text={`${item.artist || 'Unknown Artist'} • ${item.album || 'Local Files'}`} style={{ color: dynamicStyles.subText, fontSize: 12 }} />
+                  <Text style={{ color: dynamicStyles.subText, fontSize: 10, opacity: 0.6, marginTop: 1 }} numberOfLines={1}>
+                    {item.originalFileName}
+                  </Text>
                 </View>
-              )}
-
-              <Image 
-                source={item.coverUri ? { uri: item.coverUri } : DEFAULT_ICON} 
-                style={{ width: 44, height: 44, borderRadius: 8, marginRight: 12 }} 
-              />
-
-              <View style={{ flex: 1, minWidth: 0, marginRight: 10, overflow: 'hidden' }}>
-                <MarqueeText text={item.title || 'Untitled'} style={{ color: dynamicStyles.text, fontSize: 15, fontWeight: 'bold' }} />
-                <View style={{ height: 2 }} />
-                <MarqueeText text={`${item.artist || 'Unknown Artist'} • ${item.album || 'Local Files'}`} style={{ color: dynamicStyles.subText, fontSize: 12 }} />
-                <Text style={{ color: dynamicStyles.subText, fontSize: 10, opacity: 0.6, marginTop: 1 }} numberOfLines={1}>
-                  {item.originalFileName}
-                </Text>
-              </View>
+              </TouchableOpacity>
 
               {!isSelectionMode && (
-                <View 
-                  ref={ref => { menuBtnRefs.current[item.id] = ref; }}
-                  collapsable={false}
-                >
-                  <GlassActionButton 
-                    isDark={isDark}
-                    onPress={() => handleOpenRowMenu(item)}
-                    style={{
-                      width: 36, height: 36, borderRadius: 18, justifyContent: 'center', alignItems: 'center',
-                      backgroundColor: useLiquidGlass ? 'transparent' : (isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)'),
-                      overflow: 'hidden'
-                    }}
+                Platform.OS === 'ios' ? (
+                  <SwiftUIHost matchContents colorScheme={isDark ? 'dark' : 'light'}>
+                    <SwiftUIMenu
+                      label={item.title || 'Menu'}
+                      systemImage="ellipsis"
+                      modifiers={[
+                        buttonStyle(useLiquidGlass ? 'glass' : 'bordered'),
+                        controlSize('regular'),
+                        labelStyle('iconOnly'),
+                        buttonBorderShape('circle'),
+                        foregroundStyle(swiftUIMenuColor),
+                      ]}
+                    >
+                      <SwiftUIButton
+                        label={t('edit_song_info', language)}
+                        systemImage="pencil"
+                        onPress={() => setTimeout(() => openEditModal([item]), 100)}
+                      />
+                      <SwiftUIButton
+                        label={t('local_import_remove_staged', language)}
+                        systemImage="trash"
+                        role="destructive"
+                        onPress={() => setTimeout(() => removeStagedSongs([item]), 100)}
+                      />
+                    </SwiftUIMenu>
+                  </SwiftUIHost>
+                ) : (
+                  <View 
+                    ref={ref => { menuBtnRefs.current[item.id] = ref; }}
+                    collapsable={false}
                   >
-                    <Ionicons name="ellipsis-horizontal" size={16} color={dynamicStyles.text} />
-                  </GlassActionButton>
-                </View>
+                    <GlassActionButton 
+                      isDark={isDark}
+                      onPress={() => handleOpenRowMenu(item)}
+                      style={{
+                        width: 36, height: 36, borderRadius: 18, justifyContent: 'center', alignItems: 'center',
+                        backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)',
+                        overflow: 'hidden'
+                      }}
+                    >
+                      <Ionicons name="ellipsis-horizontal" size={16} color={dynamicStyles.text} />
+                    </GlassActionButton>
+                  </View>
+                )
               )}
-            </TouchableOpacity>
+            </View>
           );
         })}
       </View>
@@ -367,7 +425,7 @@ export const SyncLocalImportView: React.FC<SyncLocalImportViewProps> = ({
         )}
       </GlassActionButton>
 
-      {/* 曲ごとの近接 LiquidGlass ポップオーバーメニュー */}
+      {/* 曲ごとの近接ポップオーバーメニュー（Android フォールバック用） */}
       <Modal
         visible={popoverConfig !== null}
         transparent

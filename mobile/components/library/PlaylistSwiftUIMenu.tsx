@@ -40,9 +40,16 @@ interface PlaylistSwiftUIMenuProps {
   controlSizeMode?: 'regular' | 'small' | 'large' | 'mini' | 'extraLarge';
   compactPlain?: boolean;
   isPinned?: boolean;
+  hasSongCovers?: boolean;
+  hasCustomCover?: boolean;
   onTogglePin?: (pl: any) => void;
   onRename: (pl: any) => void;
   onChangeCover: (pl: any) => void;
+  onPickCoverFromPhotos?: (pl: any) => void;
+  onPickCoverFromCamera?: (pl: any) => void;
+  onPickCoverFromFiles?: (pl: any) => void;
+  onPickCoverFromSongs?: (pl: any) => void;
+  onResetCover?: (pl: any) => void;
   onEditRules: (pl: any) => void;
   onConvertToNormal: (pl: any) => void;
   onEditSongs: (pl: any) => void;
@@ -59,9 +66,16 @@ export const PlaylistSwiftUIMenu: React.FC<PlaylistSwiftUIMenuProps> = ({
   controlSizeMode = 'extraLarge',
   compactPlain = false,
   isPinned = false,
+  hasSongCovers = false,
+  hasCustomCover = false,
   onTogglePin,
   onRename,
   onChangeCover,
+  onPickCoverFromPhotos,
+  onPickCoverFromCamera,
+  onPickCoverFromFiles,
+  onPickCoverFromSongs,
+  onResetCover,
   onEditRules,
   onConvertToNormal,
   onEditSongs,
@@ -74,15 +88,67 @@ export const PlaylistSwiftUIMenu: React.FC<PlaylistSwiftUIMenuProps> = ({
   if (Platform.OS === 'ios') {
     const useLiquidGlass = isLiquidGlassAvailable();
     const swiftUIColor = toSwiftUIColor(themeColor);
+    const hasInlineCoverSubmenu = Boolean(
+      onPickCoverFromPhotos && onPickCoverFromCamera && onPickCoverFromFiles
+    );
+
+    const coverMenuElement = hasInlineCoverSubmenu ? (
+      <SwiftUIMenu
+        key="cover"
+        label={t('change_cover_image', language)}
+        systemImage="photo"
+      >
+        <SwiftUIButton
+          key="cover_photos"
+          label={t('pick_from_photos', language)}
+          systemImage="photo.on.rectangle"
+          onPress={() => setTimeout(() => onPickCoverFromPhotos?.(playlist), 160)}
+        />
+        <SwiftUIButton
+          key="cover_camera"
+          label={t('take_photo', language)}
+          systemImage="camera"
+          onPress={() => setTimeout(() => onPickCoverFromCamera?.(playlist), 160)}
+        />
+        <SwiftUIButton
+          key="cover_files"
+          label={t('pick_from_files', language)}
+          systemImage="folder"
+          onPress={() => setTimeout(() => onPickCoverFromFiles?.(playlist), 160)}
+        />
+        {hasSongCovers && onPickCoverFromSongs && (
+          <SwiftUIButton
+            key="cover_songs"
+            label={t('pick_cover_from_songs', language)}
+            systemImage="music.note.list"
+            onPress={() => setTimeout(() => onPickCoverFromSongs(playlist), 160)}
+          />
+        )}
+        {hasCustomCover && onResetCover && (
+          <>
+            <SwiftUIDivider key="cover_div" />
+            <SwiftUIButton
+              key="cover_reset"
+              label={t('reset_cover_image', language)}
+              systemImage="arrow.counterclockwise"
+              role="destructive"
+              onPress={() => setTimeout(() => onResetCover(playlist), 160)}
+            />
+          </>
+        )}
+      </SwiftUIMenu>
+    ) : (
+      <SwiftUIButton
+        key="cover"
+        label={t('change_cover_image', language)}
+        systemImage="photo"
+        onPress={() => setTimeout(() => onChangeCover(playlist), 100)}
+      />
+    );
 
     const menuItems = playlist.isAll
       ? [
-          <SwiftUIButton
-            key="cover"
-            label={t('change_cover_image', language)}
-            systemImage="photo"
-            onPress={() => setTimeout(() => onChangeCover(playlist), 100)}
-          />,
+          coverMenuElement,
           <SwiftUIButton
             key="dup"
             label={t('duplicate_playlist', language)}
@@ -107,12 +173,7 @@ export const PlaylistSwiftUIMenu: React.FC<PlaylistSwiftUIMenuProps> = ({
             systemImage="pencil"
             onPress={() => setTimeout(() => onRename(playlist), 100)}
           />,
-          <SwiftUIButton
-            key="cover"
-            label={t('change_cover_image', language)}
-            systemImage="photo"
-            onPress={() => setTimeout(() => onChangeCover(playlist), 100)}
-          />,
+          coverMenuElement,
           ...(playlist.type === 'smart'
             ? [
                 <SwiftUIButton

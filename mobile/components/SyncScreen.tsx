@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { 
   View, Text, TouchableOpacity, ActivityIndicator, 
-  KeyboardAvoidingView, Platform, Alert, TouchableWithoutFeedback, 
+  KeyboardAvoidingView, Platform, TouchableWithoutFeedback, 
   Keyboard, ScrollView, useWindowDimensions, StyleSheet
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
@@ -14,6 +14,7 @@ import { styles } from '../styles/styles';
 import { t } from '../utils/i18n';
 import { syncMusicAndPlaylistsToCloud } from '../utils/chordiaSync';
 import { parseMp3Tags } from '../utils/id3Parser';
+import { showNativeAlert } from '../modules/chordia-native-menu';
 import { 
   StagedSong, 
   activeSyncModeMemory, 
@@ -112,7 +113,7 @@ export const SyncScreen = ({
       });
 
       if (validAssets.length === 0) {
-        Alert.alert(t('alert_timer_error_title', language), t('local_import_only_mp3', language));
+        showNativeAlert(t('alert_timer_error_title', language), t('local_import_only_mp3', language));
         return;
       }
 
@@ -169,7 +170,7 @@ export const SyncScreen = ({
           .map(d => `・${d.title} - ${d.artist} (${d.album})`)
           .join('\n');
         setTimeout(() => {
-          Alert.alert(
+          showNativeAlert(
             t('local_import_skipped_title', language),
             `${t('local_import_skipped_desc', language)}\n\n${details}`
           );
@@ -177,7 +178,7 @@ export const SyncScreen = ({
       }
     } catch (e: any) {
       setIsPickingOrParsing(false);
-      Alert.alert(t('alert_timer_error_title', language), e?.message || 'Error choosing MP3 files');
+      showNativeAlert(t('alert_timer_error_title', language), e?.message || 'Error choosing MP3 files');
     }
   };
 
@@ -226,7 +227,7 @@ export const SyncScreen = ({
     try {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert(t('permission_required', language), t('permission_photos_desc', language));
+        showNativeAlert(t('permission_required', language), t('permission_photos_desc', language));
         return;
       }
       const result = await ImagePicker.launchImageLibraryAsync({
@@ -310,13 +311,13 @@ export const SyncScreen = ({
       setIsSelectionMode(false);
       setIsRegistering(false);
 
-      Alert.alert(
+      showNativeAlert(
         t('confirm', language),
         t('local_import_success', language).replace('{count}', String(newSongs.length))
       );
     } catch (e: any) {
       setIsRegistering(false);
-      Alert.alert(t('alert_timer_error_title', language), e?.message || 'Error registering songs');
+      showNativeAlert(t('alert_timer_error_title', language), e?.message || 'Error registering songs');
     }
   };
 
@@ -614,7 +615,7 @@ export const SyncScreen = ({
               throw new Error();
             }
           } catch (e) {
-            Alert.alert(
+            showNativeAlert(
               t('alert_timer_error_title', language),
               t('invalid_qr_code', language),
               [{ text: t('confirm', language), onPress: () => { isProcessingQr.current = false; } }]

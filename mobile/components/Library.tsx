@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
   View, Text, Animated, StyleSheet, TouchableWithoutFeedback,
-  useWindowDimensions, Easing, Alert, Keyboard, Platform
+  useWindowDimensions, Easing, Keyboard, Platform
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
@@ -27,6 +27,12 @@ import { PanGestureHandler, State, GestureHandlerRootView } from 'react-native-g
 import { t } from '../utils/i18n';
 import { syncMusicAndPlaylistsToCloud } from '../utils/chordiaSync';
 import { PlayCollectionContext } from '../hooks/useAudioPlayer';
+import {
+  SongCustomEqualizer,
+  normalizeCustomEqualizer,
+  normalizeISRC,
+  notifySongLibraryUpdated,
+} from '../utils/equalizer';
 
 import { LibraryMenuView } from './library/LibraryMenuView';
 import { LibraryCategoryView } from './library/LibraryCategoryView';
@@ -37,7 +43,7 @@ import { PlaylistRowActionModal } from './library/category/PlaylistRowActionModa
 import { PlaylistCoverModals } from './library/category/PlaylistCoverModals';
 import { PlaylistEditModals } from './library/category/PlaylistEditModals';
 import { SongRowActionModal } from './library/SongRowActionModal';
-import { showNativeTextPrompt } from '../modules/chordia-native-menu';
+import { showNativeAlert, showNativeTextPrompt } from '../modules/chordia-native-menu';
 
 const DEFAULT_ICON = require('../assets/images/icon.png');
 const PINNED_PLAYLISTS_KEY = 'chordia_pinned_playlists';
@@ -54,6 +60,18 @@ const toSwiftUIColor = (color: string) => {
     return `#${hex}`;
   }
   return color;
+};
+
+const getContrastTextColor = (color: string): string => {
+  if (!color) return '#ffffff';
+  const rgbMatch = color.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (rgbMatch) {
+    const r = parseInt(rgbMatch[1], 10);
+    const g = parseInt(rgbMatch[2], 10);
+    const b = parseInt(rgbMatch[3], 10);
+    return (r * 299 + g * 587 + b * 114) / 1000 >= 150 ? '#000000' : '#ffffff';
+  }
+  return '#ffffff';
 };
 
 const AnimatedMenuButton = ({ onPress, isDark, textStyle }: any) => {
@@ -96,6 +114,7 @@ export const Library = ({
   const padTopOffset = isPad ? 36 : 8;
 
   const libraryBgColor = dynamicStyles.screenBg || (isDark ? '#000000' : '#ffffff');
+  const contrastTextColor = getContrastTextColor(themeColor);
 
   const menuTopOffset = isLandscape 
     ? Math.max(insets?.top || 0, 20) + (isPad ? 28 : 16)
@@ -117,7 +136,6 @@ export const Library = ({
   const [albumsList, setAlbumsList] = useState<any[]>([]);
   const [artistsList, setArtistsList] = useState<any[]>([]);
 
-  // ピン留めステート
   const [pinnedPlaylists, setPinnedPlaylists] = useState<string[]>([]);
   const [pinnedAlbums, setPinnedAlbums] = useState<string[]>([]);
   const [pinnedArtists, setPinnedArtists] = useState<string[]>([]);
@@ -138,9 +156,10 @@ export const Library = ({
   const [editTrack, setEditTrack] = useState('');
   const [editDisc, setEditDisc] = useState('');
   const [editYear, setEditYear] = useState('');
+  const [editIsrc, setEditIsrc] = useState('');
+  const [editCustomEq, setEditCustomEq] = useState<SongCustomEqualizer | null | undefined>(null);
   const [editLyric, setEditLyric] = useState('');
 
-  // プレイリスト操作・編集用ステート
   const [allSongsCoverUri, setAllSongsCoverUri] = useState<string | null>(null);
   const [headerMenuVisible, setHeaderMenuVisible] = useState(false);
   const [coverPickerTarget, setCoverPickerTarget] = useState<any>(null);
@@ -164,14 +183,12 @@ export const Library = ({
     visible: boolean; mode: 'CREATE' | 'EDIT'; targetPlaylist: any | null; initialName?: string;
   }>({ visible: false, mode: 'CREATE', targetPlaylist: null, initialName: '' });
 
-  // プレイリスト行長押しモーフモーダル用ステート
   const [playlistRowActionTarget, setPlaylistRowActionTarget] = useState<any>(null);
   const [activeMorphPlaylistKey, setActiveMorphPlaylistKey] = useState<string | null>(null);
   const playlistRowActionOriginRef = useRef<{ x: number; y: number; width: number; height: number } | null>(null);
   const playlistMorphProgress = useRef(new Animated.Value(0)).current;
   const isPlaylistModalClosingRef = useRef(false);
 
-  // 曲行長押しモーフモーダル用ステート
   const [songRowActionTarget, setSongRowActionTarget] = useState<any>(null);
   const [activeMorphSongKey, setActiveMorphSongKey] = useState<string | null>(null);
   const songRowActionOriginRef = useRef<{ x: number; y: number; width: number; height: number } | null>(null);
@@ -210,29 +227,41 @@ export const Library = ({
 
   const togglePinPlaylist = async (id: string) => {
     if (!id || id === 'all_songs') return;
-    setPinnedPlaylists((prev) => {
-      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
-      AsyncStorage.setItem(PINNED_PLAYLISTS_KEY, JSON.stringify(next)).catch(() => {});
-      return next;
-    });
+    const targetPl = localPlaylists.find((p: any) => p.id === id);
+    const name = targetPl?.playlistName || t('playlist_label', language);
+    const wasPinned = pinnedPlaylists.includes(id);
+    const next = wasPinned ? pinnedPlaylists.filter((x) => x !== id) : [...pinnedPlaylists, id];
+    setPinnedPlaylists(next);
+    AsyncStorage.setItem(PINNED_PLAYLISTS_KEY, JSON.stringify(next)).catch(() => {});
+    showNativeAlert(
+      t('confirm', language),
+      t(wasPinned ? 'pin_removed_alert' : 'pin_added_alert', language).replace('{name}', name)
+    );
   };
 
   const togglePinAlbum = async (albumKey: string) => {
     if (!albumKey) return;
-    setPinnedAlbums((prev) => {
-      const next = prev.includes(albumKey) ? prev.filter((x) => x !== albumKey) : [...prev, albumKey];
-      AsyncStorage.setItem(PINNED_ALBUMS_KEY, JSON.stringify(next)).catch(() => {});
-      return next;
-    });
+    const albumName = albumKey.split(':::')[0] || t('album_label', language);
+    const wasPinned = pinnedAlbums.includes(albumKey);
+    const next = wasPinned ? pinnedAlbums.filter((x) => x !== albumKey) : [...pinnedAlbums, albumKey];
+    setPinnedAlbums(next);
+    AsyncStorage.setItem(PINNED_ALBUMS_KEY, JSON.stringify(next)).catch(() => {});
+    showNativeAlert(
+      t('confirm', language),
+      t(wasPinned ? 'pin_removed_alert' : 'pin_added_alert', language).replace('{name}', albumName)
+    );
   };
 
   const togglePinArtist = async (artistName: string) => {
     if (!artistName) return;
-    setPinnedArtists((prev) => {
-      const next = prev.includes(artistName) ? prev.filter((x) => x !== artistName) : [...prev, artistName];
-      AsyncStorage.setItem(PINNED_ARTISTS_KEY, JSON.stringify(next)).catch(() => {});
-      return next;
-    });
+    const wasPinned = pinnedArtists.includes(artistName);
+    const next = wasPinned ? pinnedArtists.filter((x) => x !== artistName) : [...pinnedArtists, artistName];
+    setPinnedArtists(next);
+    AsyncStorage.setItem(PINNED_ARTISTS_KEY, JSON.stringify(next)).catch(() => {});
+    showNativeAlert(
+      t('confirm', language),
+      t(wasPinned ? 'pin_removed_alert' : 'pin_added_alert', language).replace('{name}', artistName)
+    );
   };
 
   const handleUnpinAllInCategory = (cat: string, categoryTitle?: string) => {
@@ -244,7 +273,7 @@ export const Library = ({
           ? t('cat_albums', language)
           : t('cat_artists', language));
 
-    Alert.alert(
+    showNativeAlert(
       t('unpin_all_items', language),
       t('unpin_all_confirm_desc', language).replace('{category}', label),
       [
@@ -351,7 +380,6 @@ export const Library = ({
     } catch (e) {}
   };
 
-  // --- プレイリスト行 長押しモーフモーダル開閉 ---
   const closePlaylistRowActionSheet = (callback?: () => void) => {
     if (isPlaylistModalClosingRef.current) return;
     isPlaylistModalClosingRef.current = true;
@@ -389,7 +417,6 @@ export const Library = ({
     }).start();
   };
 
-  // --- 曲行 長押しモーフモーダル開閉 ---
   const closeSongRowActionSheet = (callback?: () => void) => {
     if (isSongModalClosingRef.current) return;
     isSongModalClosingRef.current = true;
@@ -427,7 +454,6 @@ export const Library = ({
     }).start();
   };
 
-  // --- プレイリスト編集操作群 ---
   const applyCoverImage = async (targetPl: any, sourceUri: string | null) => {
     if (!targetPl) return;
     try {
@@ -456,33 +482,33 @@ export const Library = ({
         if (currentPlaylist?.id === targetPl.id && updatedCurrent) setCurrentPlaylist(updatedCurrent);
         syncMusicAndPlaylistsToCloud();
       }
-      Alert.alert(t('confirm', language), sourceUri ? t('cover_updated', language) : t('cover_reset', language));
-    } catch (e: any) { Alert.alert(t('alert_timer_error_title', language), e.message); }
+      showNativeAlert(t('confirm', language), sourceUri ? t('cover_updated', language) : t('cover_reset', language));
+    } catch (e: any) { showNativeAlert(t('alert_timer_error_title', language), e.message); }
   };
 
   const pickFromLibrary = async (targetPl: any) => {
     try {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== 'granted') { Alert.alert(t('permission_required', language), t('permission_photos_desc', language)); return; }
+      if (status !== 'granted') { showNativeAlert(t('permission_required', language), t('permission_photos_desc', language)); return; }
       const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.85 });
       if (!res.canceled && res.assets?.[0]?.uri) await applyCoverImage(targetPl, res.assets[0].uri);
-    } catch (e: any) { Alert.alert(t('alert_timer_error_title', language), e.message); }
+    } catch (e: any) { showNativeAlert(t('alert_timer_error_title', language), e.message); }
   };
 
   const pickFromCamera = async (targetPl: any) => {
     try {
       const { status } = await ImagePicker.requestCameraPermissionsAsync();
-      if (status !== 'granted') { Alert.alert(t('permission_required', language), t('permission_camera_desc', language)); return; }
+      if (status !== 'granted') { showNativeAlert(t('permission_required', language), t('permission_camera_desc', language)); return; }
       const res = await ImagePicker.launchCameraAsync({ allowsEditing: true, aspect: [1, 1], quality: 0.85 });
       if (!res.canceled && res.assets?.[0]?.uri) await applyCoverImage(targetPl, res.assets[0].uri);
-    } catch (e: any) { Alert.alert(t('alert_timer_error_title', language), e.message); }
+    } catch (e: any) { showNativeAlert(t('alert_timer_error_title', language), e.message); }
   };
 
   const pickFromDocuments = async (targetPl: any) => {
     try {
       const res = await DocumentPicker.getDocumentAsync({ type: 'image/*', copyToCacheDirectory: true });
       if (!res.canceled && res.assets?.[0]?.uri) await applyCoverImage(targetPl, res.assets[0].uri);
-    } catch (e: any) { Alert.alert(t('alert_timer_error_title', language), e.message); }
+    } catch (e: any) { showNativeAlert(t('alert_timer_error_title', language), e.message); }
   };
 
   const handleCreatePlaylistSave = async () => {
@@ -496,7 +522,7 @@ export const Library = ({
     setSelectSongsModalVisible(false);
     setNewPlaylistName('');
     setSelectedSongFilenames(new Set());
-    Alert.alert(t('confirm', language), t('playlist_created_alert', language).replace('{name}', name));
+    showNativeAlert(t('confirm', language), t('playlist_created_alert', language).replace('{name}', name));
   };
 
   const handleSaveSmartPlaylist = async (name: string, conditions: any) => {
@@ -507,7 +533,7 @@ export const Library = ({
       if (setLocalPlaylists) setLocalPlaylists(updated);
       setSmartEditorConfig({ visible: false, mode: 'CREATE', targetPlaylist: null, initialName: '' });
       syncMusicAndPlaylistsToCloud();
-      Alert.alert(t('confirm', language), t('smart_playlist_created_alert', language).replace('{name}', name));
+      showNativeAlert(t('confirm', language), t('smart_playlist_created_alert', language).replace('{name}', name));
     } else {
       const target = smartEditorConfig.targetPlaylist;
       if (!target) return;
@@ -518,12 +544,12 @@ export const Library = ({
       if (currentPlaylist?.id === target.id && updatedCurrent) setCurrentPlaylist(updatedCurrent);
       setSmartEditorConfig({ visible: false, mode: 'EDIT', targetPlaylist: null, initialName: '' });
       syncMusicAndPlaylistsToCloud();
-      Alert.alert(t('confirm', language), t('rules_saved_alert', language).replace('{name}', target.playlistName));
+      showNativeAlert(t('confirm', language), t('rules_saved_alert', language).replace('{name}', target.playlistName));
     }
   };
 
   const handleConvertToNormalPlaylist = (targetPl: any) => {
-    Alert.alert(t('convert_smart_confirm_title', language), t('convert_smart_confirm_desc', language).replace('{name}', targetPl.playlistName), [
+    showNativeAlert(t('convert_smart_confirm_title', language), t('convert_smart_confirm_desc', language).replace('{name}', targetPl.playlistName), [
       { text: t('cancel', language), style: 'cancel' },
       {
         text: t('convert_confirm_btn', language), style: 'destructive', onPress: async () => {
@@ -541,8 +567,8 @@ export const Library = ({
             const updatedCurrent = updated.find((pl: any) => pl.id === targetPl.id);
             if (currentPlaylist?.id === targetPl.id && updatedCurrent) setCurrentPlaylist(updatedCurrent);
             syncMusicAndPlaylistsToCloud();
-            Alert.alert(t('confirm', language), t('convert_smart_done', language).replace('{name}', targetPl.playlistName));
-          } catch (e: any) { Alert.alert(t('alert_timer_error_title', language), e.message); }
+            showNativeAlert(t('confirm', language), t('convert_smart_done', language).replace('{name}', targetPl.playlistName));
+          } catch (e: any) { showNativeAlert(t('alert_timer_error_title', language), e.message); }
         }
       }
     ]);
@@ -557,7 +583,7 @@ export const Library = ({
     if (currentPlaylist?.id === editSongsTargetPl.id && updatedCurrent) setCurrentPlaylist(updatedCurrent);
     setEditSongsTargetPl(null);
     syncMusicAndPlaylistsToCloud();
-    Alert.alert(t('confirm', language), t('tracks_updated_alert', language).replace('{name}', editSongsTargetPl.playlistName));
+    showNativeAlert(t('confirm', language), t('tracks_updated_alert', language).replace('{name}', editSongsTargetPl.playlistName));
   };
 
   const handleDuplicatePlaylist = async (targetPl: any) => {
@@ -577,24 +603,29 @@ export const Library = ({
     await AsyncStorage.setItem('local_playlists', JSON.stringify(updated));
     if (setLocalPlaylists) setLocalPlaylists(updated);
     syncMusicAndPlaylistsToCloud();
-    Alert.alert(t('confirm', language), t('playlist_duplicated_alert', language).replace('{name}', newPl.playlistName));
+    showNativeAlert(t('confirm', language), t('playlist_duplicated_alert', language).replace('{name}', newPl.playlistName));
+  };
+
+  const applyPlaylistRename = async (targetPl: any, nextName: string) => {
+    const trimmed = nextName.trim();
+    if (!targetPl || !trimmed) return;
+    const updated = localPlaylists.map((pl: any) => pl.id === targetPl.id ? { ...pl, playlistName: trimmed } : pl);
+    await AsyncStorage.setItem('local_playlists', JSON.stringify(updated));
+    if (setLocalPlaylists) setLocalPlaylists(updated);
+    const updatedCurrent = updated.find((pl: any) => pl.id === targetPl.id);
+    if (currentPlaylist?.id === targetPl.id && updatedCurrent) setCurrentPlaylist(updatedCurrent);
+    syncMusicAndPlaylistsToCloud();
   };
 
   const handleSaveRename = async () => {
     if (!renameTarget || !renameInput.trim()) return;
-    const nextName = renameInput.trim();
-    const updated = localPlaylists.map((pl: any) => pl.id === renameTarget.id ? { ...pl, playlistName: nextName } : pl);
-    await AsyncStorage.setItem('local_playlists', JSON.stringify(updated));
-    if (setLocalPlaylists) setLocalPlaylists(updated);
-    const updatedCurrent = updated.find((pl: any) => pl.id === renameTarget.id);
-    if (currentPlaylist?.id === renameTarget.id && updatedCurrent) setCurrentPlaylist(updatedCurrent);
+    await applyPlaylistRename(renameTarget, renameInput.trim());
     setRenameTarget(null);
     setRenameInput('');
-    syncMusicAndPlaylistsToCloud();
   };
 
   const handleDeletePlaylist = (targetPl: any) => {
-    Alert.alert(t('delete_playlist_confirm_title', language), t('delete_playlist_confirm_desc', language).replace('{name}', targetPl.playlistName), [
+    showNativeAlert(t('delete_playlist_confirm_title', language), t('delete_playlist_confirm_desc', language).replace('{name}', targetPl.playlistName), [
       { text: t('cancel', language), style: 'cancel' },
       {
         text: t('delete_confirm_btn', language), style: 'destructive', onPress: async () => {
@@ -624,7 +655,6 @@ export const Library = ({
     setEditSongsSearchQuery('');
   };
 
-  // --- 新規プレイリスト・スマートプレイリスト作成フロー（OS純正入力ダイアログ対応） ---
   const handleStartCreateNormalPlaylist = async () => {
     if (Platform.OS === 'ios') {
       const enteredName = await showNativeTextPrompt({
@@ -637,7 +667,7 @@ export const Library = ({
       if (enteredName === null) return;
       const trimmed = enteredName.trim();
       if (!trimmed) {
-        Alert.alert(t('alert_timer_error_title', language), t('new_playlist_modal_desc', language));
+        showNativeAlert(t('alert_timer_error_title', language), t('new_playlist_modal_desc', language));
         return;
       }
       setNewPlaylistName(trimmed);
@@ -664,7 +694,7 @@ export const Library = ({
       if (enteredName === null) return;
       const trimmed = enteredName.trim();
       if (!trimmed) {
-        Alert.alert(t('alert_timer_error_title', language), t('new_playlist_modal_desc', language));
+        showNativeAlert(t('alert_timer_error_title', language), t('new_playlist_modal_desc', language));
         return;
       }
       setSmartEditorConfig({
@@ -681,9 +711,38 @@ export const Library = ({
     setCreateNameModalVisible(true);
   };
 
+  const handleRenamePlaylist = async (pl: any) => {
+    if (!pl) return;
+    if (Platform.OS === 'ios') {
+      const enteredName = await showNativeTextPrompt({
+        title: t('rename_playlist_modal_title', language),
+        placeholder: t('new_name_placeholder', language),
+        defaultValue: pl.playlistName || '',
+        confirmTitle: t('save_changes_btn', language),
+        cancelTitle: t('cancel', language),
+      });
+      if (enteredName === null) return;
+      const trimmed = enteredName.trim();
+      if (!trimmed) {
+        showNativeAlert(t('alert_timer_error_title', language), t('new_name_placeholder', language));
+        return;
+      }
+      await applyPlaylistRename(pl, trimmed);
+      return;
+    }
+
+    setRenameTarget(pl);
+    setRenameInput(pl.playlistName);
+  };
+
   const playlistMenuActions = {
-    onRename: (pl: any) => { setRenameTarget(pl); setRenameInput(pl.playlistName); },
+    onRename: handleRenamePlaylist,
     onChangeCover: (pl: any) => setCoverPickerTarget(pl),
+    onPickCoverFromPhotos: (pl: any) => { void pickFromLibrary(pl); },
+    onPickCoverFromCamera: (pl: any) => { void pickFromCamera(pl); },
+    onPickCoverFromFiles: (pl: any) => { void pickFromDocuments(pl); },
+    onPickCoverFromSongs: (pl: any) => setSongCoverPickerTarget(pl),
+    onResetCover: (pl: any) => { void applyCoverImage(pl, null); },
     onEditRules: (pl: any) => setSmartEditorConfig({ visible: true, mode: 'EDIT', targetPlaylist: pl, initialName: '' }),
     onConvertToNormal: handleConvertToNormalPlaylist,
     onEditSongs: openEditPlaylistSongsModal,
@@ -706,7 +765,6 @@ export const Library = ({
     return localLibrary.filter((sVal: any) => sVal.title?.toLowerCase().includes(q) || sVal.artist?.toLowerCase().includes(q) || sVal.album?.toLowerCase().includes(q));
   }, [localLibrary, editSongsSearchQuery]);
 
-  // --- 楽曲関連アクション群 ---
   const availablePlaylistsForSong = useMemo(() => {
     if (!addToPlaylistSong || !localPlaylists) return [];
     const targetFname = addToPlaylistSong.musicFilename?.split(/[\\/]/).pop()?.toLowerCase();
@@ -720,6 +778,52 @@ export const Library = ({
       return !(Array.isArray(pl.music) ? pl.music : []).some((m: any) => (typeof m === 'string' ? m : (m?.musicFilename || m?.path || '')).split(/[\\/]/).pop()?.toLowerCase() === targetFname);
     });
   }, [addToPlaylistSong, localPlaylists, localLibrary]);
+
+  const handleAddSongToSinglePlaylist = async (song: any, playlistId: string) => {
+    if (!song || !playlistId) return;
+    const targetPl = localPlaylists.find((pl: any) => pl.id === playlistId);
+    const songFname = song.musicFilename?.split(/[\\/]/).pop();
+    if (!targetPl || !songFname) return;
+
+    const processSingleAdd = async () => {
+      try {
+        const currentMusicList = targetPl.type === 'smart'
+          ? getPlaylistSongs(targetPl, localLibrary).map((s: any) => s.musicFilename?.split(/[\\/]/).pop()).filter(Boolean)
+          : (Array.isArray(targetPl.music) ? targetPl.music : []);
+        const newMusicList = Array.from(new Set([...currentMusicList, songFname]));
+        const updatedPlaylists = localPlaylists.map((p: any) => {
+          if (p.id === targetPl.id) {
+            const { conditions, ...rest } = p;
+            return { ...rest, type: 'normal', music: newMusicList };
+          }
+          return p;
+        });
+        await AsyncStorage.setItem('local_playlists', JSON.stringify(updatedPlaylists));
+        if (setLocalPlaylists) setLocalPlaylists(updatedPlaylists);
+        if (currentPlaylist?.id === targetPl.id) {
+          const updatedCurrent = updatedPlaylists.find((p: any) => p.id === targetPl.id);
+          if (updatedCurrent) setCurrentPlaylist(updatedCurrent);
+        }
+        syncMusicAndPlaylistsToCloud();
+        showNativeAlert(t('confirm', language), t('added_to_playlists_done', language));
+      } catch (e: any) {
+        showNativeAlert(t('alert_timer_error_title', language), e.message);
+      }
+    };
+
+    if (targetPl.type === 'smart') {
+      showNativeAlert(
+        t('smart_convert_confirm_title', language),
+        t('smart_convert_confirm_desc', language),
+        [
+          { text: t('cancel', language), style: 'cancel' },
+          { text: t('convert_and_add', language), style: 'destructive', onPress: () => { void processSingleAdd(); } }
+        ]
+      );
+    } else {
+      await processSingleAdd();
+    }
+  };
 
   const handleAddSongToPlaylists = async () => {
     if (selectedPlaylistsForAdd.size === 0 || !addToPlaylistSong) return;
@@ -743,12 +847,12 @@ export const Library = ({
         setAddToPlaylistSong(null);
         setSelectedPlaylistsForAdd(new Set());
         syncMusicAndPlaylistsToCloud();
-        Alert.alert(t('confirm', language), t('added_to_playlists_done', language));
-      } catch (e: any) { Alert.alert(t('alert_timer_error_title', language), e.message); }
+        showNativeAlert(t('confirm', language), t('added_to_playlists_done', language));
+      } catch (e: any) { showNativeAlert(t('alert_timer_error_title', language), e.message); }
     };
 
     if (hasSmart) {
-      Alert.alert(
+      showNativeAlert(
         t('smart_convert_confirm_title', language), 
         t('smart_convert_confirm_desc', language), 
         [{ text: t('cancel', language), style: 'cancel' }, { text: t('convert_and_add', language), style: 'destructive', onPress: processAdd }]
@@ -762,7 +866,7 @@ export const Library = ({
     if (!songFname) return;
 
     if (currentPlaylist.type === 'smart') {
-      Alert.alert(
+      showNativeAlert(
         t('remove_from_smart_pl_title', language), 
         t('remove_from_smart_pl_desc', language).replace('{playlist}', currentPlaylist.playlistName), 
         [
@@ -778,7 +882,7 @@ export const Library = ({
         ]
       );
     } else {
-      Alert.alert(
+      showNativeAlert(
         t('remove_from_pl_title', language), 
         t('remove_from_pl_desc', language).replace('{playlist}', currentPlaylist.playlistName).replace('{song}', song.title || 'Track'), 
         [
@@ -797,7 +901,7 @@ export const Library = ({
   };
 
   const handleDeleteSongPermanently = (song: any) => {
-    Alert.alert(
+    showNativeAlert(
       t('delete_song_permanently_title', language), 
       t('delete_song_permanently_desc', language).replace('{name}', song.title || 'Track'), 
       [
@@ -813,7 +917,7 @@ export const Library = ({
             if (setLocalLibrary) setLocalLibrary(remainingLibrary);
             if (setLocalPlaylists) setLocalPlaylists(updatedPlaylists);
             syncMusicAndPlaylistsToCloud();
-          } catch (e: any) { Alert.alert(t('alert_timer_error_title', language), e.message); }
+          } catch (e: any) { showNativeAlert(t('alert_timer_error_title', language), e.message); }
         }}
       ]
     );
@@ -821,22 +925,43 @@ export const Library = ({
 
   const openEditSongModal = (song: any) => {
     setEditingSong(song);
-    setEditTitle(song.title || ''); setEditArtist(song.artist || ''); setEditAlbum(song.album || '');
-    setEditTrack(song.track ? String(song.track) : ''); setEditDisc(song.disc ? String(song.disc) : '');
-    setEditYear(song.year ? String(song.year) : ''); setEditLyric(song.lyric || '');
+    setEditTitle(song.title || '');
+    setEditArtist(song.artist || '');
+    setEditAlbum(song.album || '');
+    setEditTrack(song.track ? String(song.track) : '');
+    setEditDisc(song.disc ? String(song.disc) : '');
+    setEditYear(song.year ? String(song.year) : '');
+    setEditIsrc(song.isrc || '');
+    setEditCustomEq(normalizeCustomEqualizer(song?.customEqualizer) || null);
+    setEditLyric(song.lyric || '');
   };
 
   const saveEditedSong = async () => {
     if (!editingSong) return;
-    const updatedLibrary = localLibrary.map((s: any) => s.localMusicUri === editingSong.localMusicUri ? {
-      ...s, title: editTitle.trim() || 'Untitled', artist: editArtist.trim() || 'Unknown Artist', album: editAlbum.trim() || 'Unknown Album',
-      track: editTrack.trim() ? parseInt(editTrack.trim(), 10) : undefined, disc: editDisc.trim() ? parseInt(editDisc.trim(), 10) : undefined,
-      year: editYear.trim() ? parseInt(editYear.trim(), 10) : undefined, lyric: editLyric
-    } : s);
-    await AsyncStorage.setItem('local_library', JSON.stringify(updatedLibrary));
-    if (setLocalLibrary) setLocalLibrary(updatedLibrary);
-    setEditingSong(null);
-    syncMusicAndPlaylistsToCloud();
+    try {
+      const updatedLibrary = localLibrary.map((s: any) => s.localMusicUri === editingSong.localMusicUri ? {
+        ...s,
+        title: editTitle.trim() || 'Untitled',
+        artist: editArtist.trim() || 'Unknown Artist',
+        album: editAlbum.trim() || 'Unknown Album',
+        track: editTrack.trim() ? parseInt(editTrack.trim(), 10) : undefined,
+        disc: editDisc.trim() ? parseInt(editDisc.trim(), 10) : undefined,
+        year: editYear.trim() ? parseInt(editYear.trim(), 10) : undefined,
+        isrc: normalizeISRC(editIsrc),
+        customEqualizer: normalizeCustomEqualizer(editCustomEq),
+        lyric: editLyric,
+      } : s);
+      await AsyncStorage.setItem('local_library', JSON.stringify(updatedLibrary));
+      if (setLocalLibrary) setLocalLibrary(updatedLibrary);
+      notifySongLibraryUpdated(updatedLibrary);
+      setEditingSong(null);
+      syncMusicAndPlaylistsToCloud();
+      setTimeout(() => {
+        showNativeAlert(t('confirm', language), t('song_info_saved_alert', language));
+      }, 100);
+    } catch (e: any) {
+      showNativeAlert(t('alert_timer_error_title', language), e?.message || 'Error');
+    }
   };
 
   const currentProgress = Animated.subtract(navAnim, Animated.divide(panX, width));
@@ -1127,8 +1252,12 @@ export const Library = ({
                   pinnedPlaylists.includes(currentPlaylist.id)
                 }
                 onTogglePinPlaylist={togglePinPlaylist}
+                localPlaylists={localPlaylists}
+                localLibrary={localLibrary}
+                allSongsCoverUri={allSongsCoverUri}
                 songRowActions={{
                   onAddToPlaylist: (s: any) => setAddToPlaylistSong(s),
+                  onAddToSinglePlaylist: (s: any, plId: string) => { void handleAddSongToSinglePlaylist(s, plId); },
                   onEditSong: (s: any) => openEditSongModal(s),
                   onViewInfo: (s: any) => setSongInfoModalTarget(s),
                   onRemoveFromPlaylist: (s: any) => handleRemoveFromCurrentPlaylist(s),
@@ -1144,7 +1273,7 @@ export const Library = ({
 
       {/* 楽曲用モーダル群 */}
       <LibraryModals 
-        dynamicStyles={dynamicStyles} themeColor={themeColor} textColor={themeColor} isDark={isDark} isLandscape={isLandscape} width={width} insets={insets}
+        dynamicStyles={dynamicStyles} themeColor={themeColor} textColor={contrastTextColor} isDark={isDark} isLandscape={isLandscape} width={width} insets={insets}
         actionSheetSong={actionSheetSong} closeActionSheet={closeActionSheet} sheetAnim={sheetAnim}
         currentSelectionType={currentSelectionType} currentPlaylist={currentPlaylist} handleRemoveFromCurrentPlaylist={handleRemoveFromCurrentPlaylist} handleDeleteSongPermanently={handleDeleteSongPermanently}
         songInfoModalTarget={songInfoModalTarget} setSongInfoModalTarget={setSongInfoModalTarget}
@@ -1152,7 +1281,8 @@ export const Library = ({
         selectedPlaylistsForAdd={selectedPlaylistsForAdd} setSelectedPlaylistsForAdd={setSelectedPlaylistsForAdd} handleAddSongToPlaylists={handleAddSongToPlaylists}
         editingSong={editingSong} setEditingSong={setEditingSong} editTitle={editTitle} setEditTitle={setEditTitle} editArtist={editArtist} setEditArtist={setEditArtist}
         editAlbum={editAlbum} setEditAlbum={setEditAlbum} editTrack={editTrack} setEditTrack={setEditTrack} editDisc={editDisc} setEditDisc={setEditDisc}
-        editYear={editYear} setEditYear={setEditYear} editLyric={editLyric} setEditLyric={setEditLyric} saveEditedSong={saveEditedSong}
+        editYear={editYear} setEditYear={setEditYear} editIsrc={editIsrc} setEditIsrc={setEditIsrc} editCustomEq={editCustomEq} setEditCustomEq={setEditCustomEq}
+        editLyric={editLyric} setEditLyric={setEditLyric} saveEditedSong={saveEditedSong}
         openEditSongModal={openEditSongModal} setAddToPlaylistSong={setAddToPlaylistSong} setSongInfoModalTargetSongs={setSongInfoModalTarget}
         showPlaylistTypeIcon={showPlaylistTypeIcon} localLibrary={localLibrary} AnimatedCancelButton={AnimatedCancelButton}
         language={language}
@@ -1262,7 +1392,7 @@ export const Library = ({
         setNewPlaylistName={setNewPlaylistName}
         onCloseCreateNameModal={() => setCreateNameModalVisible(false)}
         onProceedToSongSelection={() => {
-          if (!newPlaylistName.trim()) { Alert.alert(t('alert_timer_error_title', language), t('new_playlist_modal_desc', language)); return; }
+          if (!newPlaylistName.trim()) { showNativeAlert(t('alert_timer_error_title', language), t('new_playlist_modal_desc', language)); return; }
           setCreateNameModalVisible(false);
           if (createNameMode === 'smart') {
             setSmartEditorConfig({

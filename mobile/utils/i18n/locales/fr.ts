@@ -561,4 +561,9 @@ export const fr: Record<string, string> = {
   sync_local_network_denied_title: 'Autorisation du réseau local requise',
   sync_local_network_denied_desc: 'Pour synchroniser avec votre PC en LAN, veuillez autoriser Chordia à accéder au réseau local dans les Réglages de l’appareil.',
   open_settings_btn: 'Ouvrir les réglages',
+
+  bulk_add_to_playlist: 'Ajout groupé',
+  song_info_saved_alert: 'Informations du morceau enregistrées.',
+  pin_added_alert: '« {name} » a été épinglé.',
+  pin_removed_alert: '« {name} » a été désépinglé.',
 };

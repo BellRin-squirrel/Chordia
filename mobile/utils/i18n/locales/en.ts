@@ -562,4 +562,9 @@ export const en: Record<string, string> = {
   sync_local_network_denied_title: 'Local Network Permission Required',
   sync_local_network_denied_desc: 'To sync with your PC over LAN, please allow Chordia to access the Local Network in your device Settings.',
   open_settings_btn: 'Open Settings',
+
+  bulk_add_to_playlist: 'Bulk Add',
+  song_info_saved_alert: 'Song information saved.',
+  pin_added_alert: 'Pinned "{name}".',
+  pin_removed_alert: 'Unpinned "{name}".',
 };

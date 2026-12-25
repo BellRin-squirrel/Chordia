@@ -25,7 +25,7 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 import { styles } from '../../styles/styles';
 import { MarqueeText } from '../MarqueeText';
-import { getPlaylistFirstArt } from '../../utils/playlistEvaluator';
+import { getPlaylistFirstArt, getPlaylistSongs } from '../../utils/playlistEvaluator';
 import { t } from '../../utils/i18n';
 
 import { MeasurableView } from './category/categoryTypes';
@@ -169,24 +169,54 @@ export const LibraryCategoryView = ({
     return baseData.filter((item: any) => (item?.artistName || '').toLowerCase().includes(q));
   }, [baseData, category, categorySearchQuery]);
 
-  // プレイリスト種別ごとの純正 UIMenu 項目（再利用用にメモ化）
-  const allSongsMenuItems: NativeMenuItem[] = useMemo(
-    () => [
-      { key: 'cover', title: t('change_cover_image', language), icon: 'photo' },
-      { key: 'dup', title: t('duplicate_playlist', language), icon: 'doc.on.doc' },
+  const playlistHasSongCoversMap = useMemo(() => {
+    const map = new Map<string, boolean>();
+    if (!isPlaylistsTab) return map;
+    const allSongsHasCover = Array.isArray(localLibrary) && localLibrary.some((s: any) => Boolean(s?.localImageUri));
+    map.set('all_songs', allSongsHasCover);
+    if (Array.isArray(localPlaylists)) {
+      for (const pl of localPlaylists) {
+        if (!pl?.id) continue;
+        const hasCover = getPlaylistSongs(pl, localLibrary).some((s: any) => Boolean(s?.localImageUri));
+        map.set(pl.id, hasCover);
+      }
+    }
+    return map;
+  }, [isPlaylistsTab, localPlaylists, localLibrary]);
+
+  const buildCoverSubmenuItems = useCallback(
+    (hasSongCovers: boolean, hasCustomCover: boolean): NativeMenuItem[] => [
+      { key: 'cover', title: t('change_cover_image', language), icon: 'photo', isSubmenu: 'true' },
+      { key: 'cover_photos', title: t('pick_from_photos', language), icon: 'photo.on.rectangle', parentKey: 'cover' },
+      { key: 'cover_camera', title: t('take_photo', language), icon: 'camera', parentKey: 'cover' },
+      { key: 'cover_files', title: t('pick_from_files', language), icon: 'folder', parentKey: 'cover' },
+      ...(hasSongCovers
+        ? [{ key: 'cover_songs', title: t('pick_cover_from_songs', language), icon: 'music.note.list', parentKey: 'cover' }]
+        : []),
+      ...(hasCustomCover
+        ? [{ key: 'cover_reset', title: t('reset_cover_image', language), icon: 'arrow.counterclockwise', destructive: 'true' as const, dividerBefore: 'true' as const, parentKey: 'cover' }]
+        : []),
     ],
     [language]
   );
 
+  const buildAllSongsMenuItems = useCallback(
+    (hasSongCovers: boolean, hasCustomCover: boolean): NativeMenuItem[] => [
+      ...buildCoverSubmenuItems(hasSongCovers, hasCustomCover),
+      { key: 'dup', title: t('duplicate_playlist', language), icon: 'doc.on.doc' },
+    ],
+    [buildCoverSubmenuItems, language]
+  );
+
   const buildPlaylistMenuItems = useCallback(
-    (isSmart: boolean, isPinned: boolean): NativeMenuItem[] => [
+    (isSmart: boolean, isPinned: boolean, hasSongCovers: boolean, hasCustomCover: boolean): NativeMenuItem[] => [
       {
         key: 'pin',
         title: isPinned ? t('unpin_item', language) : t('pin_item', language),
         icon: isPinned ? 'pin.slash' : 'pin',
       },
       { key: 'rename', title: t('rename_playlist', language), icon: 'pencil' },
-      { key: 'cover', title: t('change_cover_image', language), icon: 'photo' },
+      ...buildCoverSubmenuItems(hasSongCovers, hasCustomCover),
       ...(isSmart
         ? [
             { key: 'rules', title: t('edit_rules', language), icon: 'slider.horizontal.3' },
@@ -196,13 +226,8 @@ export const LibraryCategoryView = ({
       { key: 'dup', title: t('duplicate_playlist', language), icon: 'doc.on.doc' },
       { key: 'del', title: t('delete_playlist', language), icon: 'trash', destructive: 'true', dividerBefore: 'true' },
     ],
-    [language]
+    [buildCoverSubmenuItems, language]
   );
-
-  const smartPinnedItems = useMemo(() => buildPlaylistMenuItems(true, true), [buildPlaylistMenuItems]);
-  const smartUnpinnedItems = useMemo(() => buildPlaylistMenuItems(true, false), [buildPlaylistMenuItems]);
-  const normalPinnedItems = useMemo(() => buildPlaylistMenuItems(false, true), [buildPlaylistMenuItems]);
-  const normalUnpinnedItems = useMemo(() => buildPlaylistMenuItems(false, false), [buildPlaylistMenuItems]);
 
   // アルバム / アーティスト長押し用のピン止めメニュー
   const pinMenuItem: NativeMenuItem[] = useMemo(
@@ -219,6 +244,11 @@ export const LibraryCategoryView = ({
       if (actionKey === 'pin') onTogglePinPlaylist?.(item.id);
       else if (actionKey === 'rename') playlistMenuActions?.onRename?.(item);
       else if (actionKey === 'cover') playlistMenuActions?.onChangeCover?.(item);
+      else if (actionKey === 'cover_photos') playlistMenuActions?.onPickCoverFromPhotos?.(item);
+      else if (actionKey === 'cover_camera') playlistMenuActions?.onPickCoverFromCamera?.(item);
+      else if (actionKey === 'cover_files') playlistMenuActions?.onPickCoverFromFiles?.(item);
+      else if (actionKey === 'cover_songs') playlistMenuActions?.onPickCoverFromSongs?.(item);
+      else if (actionKey === 'cover_reset') playlistMenuActions?.onResetCover?.(item);
       else if (actionKey === 'rules') playlistMenuActions?.onEditRules?.(item);
       else if (actionKey === 'convert') playlistMenuActions?.onConvertToNormal?.(item);
       else if (actionKey === 'songs') playlistMenuActions?.onEditSongs?.(item);
@@ -444,7 +474,13 @@ export const LibraryCategoryView = ({
     );
   };
 
-  const renderRowMenuButton = (item: any, rowKey: string, isPinned: boolean) => (
+  const renderRowMenuButton = (
+    item: any,
+    rowKey: string,
+    isPinned: boolean,
+    hasSongCovers: boolean,
+    hasCustomCover: boolean
+  ) => (
     <PlaylistSwiftUIMenu
       playlist={item}
       isDark={isDark}
@@ -452,9 +488,16 @@ export const LibraryCategoryView = ({
       language={language}
       controlSizeMode="extraLarge"
       isPinned={isPinned}
+      hasSongCovers={hasSongCovers}
+      hasCustomCover={hasCustomCover}
       onTogglePin={!item.isAll ? () => onTogglePinPlaylist?.(item.id) : undefined}
       onRename={playlistMenuActions.onRename}
       onChangeCover={playlistMenuActions.onChangeCover}
+      onPickCoverFromPhotos={playlistMenuActions.onPickCoverFromPhotos}
+      onPickCoverFromCamera={playlistMenuActions.onPickCoverFromCamera}
+      onPickCoverFromFiles={playlistMenuActions.onPickCoverFromFiles}
+      onPickCoverFromSongs={playlistMenuActions.onPickCoverFromSongs}
+      onResetCover={playlistMenuActions.onResetCover}
       onEditRules={playlistMenuActions.onEditRules}
       onConvertToNormal={playlistMenuActions.onConvertToNormal}
       onEditSongs={playlistMenuActions.onEditSongs}
@@ -603,12 +646,12 @@ export const LibraryCategoryView = ({
           const isPinned = !item.isAll && pinnedPlaylistSet.has(item.id);
           const isRowPressing = pressingPlaylistKey === rowKey;
           const isRowHidden = activeMorphRowKey === rowKey;
+          const hasSongCovers = Boolean(playlistHasSongCoversMap.get(item.isAll ? 'all_songs' : item.id));
+          const hasCustomCover = Boolean(item.isAll ? allSongsCoverUri : item.localCoverImageUri);
 
           const rowMenuItems = item.isAll
-            ? allSongsMenuItems
-            : isSmart
-              ? (isPinned ? smartPinnedItems : smartUnpinnedItems)
-              : (isPinned ? normalPinnedItems : normalUnpinnedItems);
+            ? buildAllSongsMenuItems(hasSongCovers, hasCustomCover)
+            : buildPlaylistMenuItems(isSmart, isPinned, hasSongCovers, hasCustomCover);
 
           if (Platform.OS === 'ios') {
             return (
@@ -664,7 +707,7 @@ export const LibraryCategoryView = ({
                     </TouchableOpacity>
                   </NativeContextMenu>
 
-                  {renderRowMenuButton(item, rowKey, isPinned)}
+                  {renderRowMenuButton(item, rowKey, isPinned, hasSongCovers, hasCustomCover)}
                 </View>
 
                 {!isLast && (
@@ -713,7 +756,7 @@ export const LibraryCategoryView = ({
                   </View>
                 </TouchableOpacity>
                 
-                {renderRowMenuButton(item, rowKey, isPinned)}
+                {renderRowMenuButton(item, rowKey, isPinned, hasSongCovers, hasCustomCover)}
               </View>
 
               {!isLast && (

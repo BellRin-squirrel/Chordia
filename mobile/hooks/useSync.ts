@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Alert, Linking, Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Camera } from 'expo-camera';
@@ -10,9 +10,7 @@ import { getPlaylistSongs } from '../utils/playlistEvaluator';
 import { LanguageCode, t } from '../utils/i18n';
 import { syncMusicAndPlaylistsToCloud } from '../utils/chordiaSync';
 import { normalizeCustomEqualizer, normalizeISRC } from '../utils/equalizer';
-import { requestLocalNetworkPermission } from '../modules/chordia-native-menu';
-
-const showNativeAlert = Alert.alert;
+import { requestLocalNetworkPermission, showNativeAlert } from '../modules/chordia-native-menu';
 
 export interface ConflictItem {
   id: string;
