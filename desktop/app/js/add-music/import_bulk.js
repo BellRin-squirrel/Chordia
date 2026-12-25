@@ -2,7 +2,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     const tauri = window.__TAURI__;
     const invoke = (tauri && tauri.core) ? tauri.core.invoke : (tauri && tauri.tauri ? tauri.tauri.invoke : null);
     const listen = (tauri && tauri.event) ? tauri.event.listen : null;
-    const convertFileSrc = (tauri && tauri.core) ? tauri.core.convertFileSrc : (tauri && tauri.tauri ? tauri.tauri.convertFileSrc : null);
 
     const u = {
         escapeHtml: (str) => str ? String(str).replace(/[&<>"']/g, (m) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])) : '',
@@ -61,7 +60,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     const progressArea = document.getElementById('progressArea');
-    const progressBar = document.getElementById('progressBar');
     const progressText = document.getElementById('progressText');
 
     let scannedData = [];
@@ -136,6 +134,21 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (importFileInfo) importFileInfo.style.display = 'flex';
         if (btnScanImportList) btnScanImportList.disabled = false;
         window._selectedImportFile = file;
+        window._selectedImportTextPath = "";
+    }
+
+    function handleListPath(filePath) {
+        if (!filePath) return;
+        const lower = filePath.toLowerCase();
+        if (!lower.endsWith('.json') && !lower.endsWith('.csv')) return;
+        const fname = filePath.split(/[\\/]/).pop();
+        const nameEl = document.getElementById('importFileName');
+        if (nameEl) nameEl.textContent = fname;
+        if (dropArea) dropArea.style.display = 'none';
+        if (importFileInfo) importFileInfo.style.display = 'flex';
+        if (btnScanImportList) btnScanImportList.disabled = false;
+        window._selectedImportFile = null;
+        window._selectedImportTextPath = filePath;
     }
 
     const btnClearImportFile = document.getElementById('btnClearImportFile');
@@ -143,6 +156,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         btnClearImportFile.onclick = () => {
             if (fileInputImport) fileInputImport.value = '';
             window._selectedImportFile = null;
+            window._selectedImportTextPath = "";
             if (importFileInfo) importFileInfo.style.display = 'none';
             if (dropArea) dropArea.style.display = 'block';
             if (btnScanImportList) btnScanImportList.disabled = true;
@@ -151,8 +165,28 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     if (btnScanImportList) {
-        btnScanImportList.onclick = () => {
+        btnScanImportList.onclick = async () => {
             const file = window._selectedImportFile;
+            const path = window._selectedImportTextPath;
+
+            if (path && invoke) {
+                const ext = path.split('.').pop().toLowerCase();
+                try {
+                    const content = await invoke("read_text_file_from_path", { path: path });
+                    const res = await invoke("parse_list_import", { content: content, fileType: ext });
+                    if (res.status === 'success') {
+                        scannedData = res.data;
+                        renderTable('list');
+                        if (importListResultSection) importListResultSection.style.display = 'block';
+                    } else {
+                        u.showAlert(window.i18n ? window.i18n.t('Common.error') : "エラー", res.message);
+                    }
+                } catch(err) {
+                    u.showAlert(window.i18n ? window.i18n.t('Common.error') : "エラー", String(err));
+                }
+                return;
+            }
+
             if (!file) return;
             const reader = new FileReader();
             reader.onload = async (e) => {
@@ -187,12 +221,80 @@ document.addEventListener('DOMContentLoaded', async () => {
     const btnScanZip = document.getElementById('btnScanZip');
     const zipResultSection = document.getElementById('zipResultSection');
 
-    if (dropAreaZip && fileInputZip) {
-        dropAreaZip.onclick = () => fileInputZip.click();
+    if (dropAreaZip) {
+        dropAreaZip.onclick = async () => {
+            if (invoke) {
+                try {
+                    const selectedPath = await invoke("ask_import_path");
+                    if (selectedPath) {
+                        handleZipPath(selectedPath);
+                    }
+                    return;
+                } catch (e) {
+                    console.warn("ask_import_path fallback:", e);
+                }
+            }
+            if (fileInputZip) fileInputZip.click();
+        };
+    }
+    if (fileInputZip) {
         fileInputZip.onclick = (e) => e.stopPropagation();
         fileInputZip.onchange = (e) => handleZipFile(e.target.files[0]);
     }
     setupDragAndDrop(dropAreaZip, handleZipFile);
+
+    // ★ Tauri v2 ネイティブドラッグ＆ドロップ対応 (dragDropEnabled: true 環境でのフルパス受け取り)
+    if (listen) {
+        listen('tauri://drag-enter', () => {
+            const tabZip = document.getElementById('tab-mp3zip');
+            const tabList = document.getElementById('tab-jsoncsv');
+            if (tabZip && tabZip.style.display !== 'none' && dropAreaZip && dropAreaZip.style.display !== 'none') {
+                dropAreaZip.classList.add('dragover');
+            }
+            if (tabList && tabList.style.display !== 'none' && dropArea && dropArea.style.display !== 'none') {
+                dropArea.classList.add('dragover');
+            }
+        }).catch(() => {});
+
+        listen('tauri://drag-leave', () => {
+            if (dropAreaZip) dropAreaZip.classList.remove('dragover');
+            if (dropArea) dropArea.classList.remove('dragover');
+        }).catch(() => {});
+
+        listen('tauri://drag-drop', (event) => {
+            if (dropAreaZip) dropAreaZip.classList.remove('dragover');
+            if (dropArea) dropArea.classList.remove('dragover');
+
+            const paths = event.payload && event.payload.paths;
+            if (!Array.isArray(paths) || paths.length === 0) return;
+
+            const droppedPath = paths[0];
+            const tabZip = document.getElementById('tab-mp3zip');
+            const tabList = document.getElementById('tab-jsoncsv');
+
+            if (tabZip && tabZip.style.display !== 'none') {
+                handleZipPath(droppedPath);
+            } else if (tabList && tabList.style.display !== 'none') {
+                handleListPath(droppedPath);
+            }
+        }).catch(() => {});
+    }
+
+    function handleZipPath(filePath) {
+        if (!filePath) return;
+        if (!filePath.toLowerCase().endsWith('.zip')) {
+            u.showToast(window.i18n ? window.i18n.t('Migration.toast_zip_required') : "ZIP形式 (.zip) のファイルを選択してください", true);
+            return;
+        }
+        const fname = filePath.split(/[\\/]/).pop();
+        if (zipFileName) zipFileName.textContent = fname;
+        if (dropAreaZip) dropAreaZip.style.display = 'none';
+        if (zipFileInfo) zipFileInfo.style.display = 'flex';
+        if (btnScanZip) btnScanZip.disabled = false;
+        window._selectedZipFile = null;
+        window._selectedZipPath = filePath;
+        currentZipPassword = "";
+    }
 
     function handleZipFile(file) {
         if (!file) return;
@@ -215,6 +317,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             window._selectedZipFile = null;
             window._selectedZipPath = "";
             currentZipPassword = "";
+            scannedData = [];
             if(zipFileInfo) zipFileInfo.style.display = 'none';
             if(dropAreaZip) dropAreaZip.style.display = 'block';
             if(btnScanZip) btnScanZip.disabled = true;
@@ -227,9 +330,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // ★ パスとBase64のハイブリッド生成ヘルパー（ファイル直接読み込み優先で高速・省メモリ化）
     async function getZipPayload(file) {
-        const filePath = file.path || window._selectedZipPath || "";
+        const filePath = (file && file.path) || window._selectedZipPath || "";
         if (filePath) {
             return { zipPath: filePath, zipDataB64: null };
+        }
+        if (!file) {
+            throw new Error("ERR_ZIP_CORRUPTED");
         }
         const base64Data = await new Promise((resolve, reject) => {
             const reader = new FileReader();
@@ -246,12 +352,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     if(btnScanZip) {
         btnScanZip.onclick = async () => {
             const file = window._selectedZipFile;
-            if (!file) return;
+            const path = window._selectedZipPath;
+            if (!file && !path) return;
 
             const zipScanSection = document.getElementById('zipScanSection');
             if (zipScanSection) zipScanSection.style.display = 'none';
             
-            if (progressArea) progressArea.style.display = 'block';
+            if (progressArea) {
+                progressArea.style.display = 'block';
+                progressArea.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
             if (progressText) progressText.textContent = window.i18n ? window.i18n.t('AddMusic.progress_scanning_zip') : "ZIPファイルをスキャン中...";
             
             try {
@@ -264,11 +374,16 @@ document.addEventListener('DOMContentLoaded', async () => {
                 
                 if (res.status === 'password_required') {
                     if (progressArea) progressArea.style.display = 'none';
-                    document.getElementById('zipPassword').value = '';
+                    const passEl = document.getElementById('zipPassword');
+                    if (passEl) passEl.value = '';
                     const pModal = document.getElementById('passwordModal');
                     pModal.style.display = 'flex';
-                    setTimeout(() => pModal.classList.add('show'), 10);
+                    setTimeout(() => {
+                        pModal.classList.add('show');
+                        if (passEl) passEl.focus();
+                    }, 10);
                 } else if (res.status === 'success') {
+                    importMode = 'zip';
                     scannedData = res.data;
                     renderTable('zip');
                     if(zipResultSection) zipResultSection.style.display = 'block';
@@ -299,6 +414,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (zipScanSection) zipScanSection.style.display = 'block';
     };
 
+    const zipPassInput = document.getElementById('zipPassword');
+    if (zipPassInput) {
+        zipPassInput.addEventListener('keydown', (e) => {
+            if (e.isComposing || e.keyCode === 229) return;
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                document.getElementById('btnSubmitPass').click();
+            }
+        });
+    }
+
     document.getElementById('btnSubmitPass').onclick = async () => {
         const passVal = document.getElementById('zipPassword').value;
         if (passVal.length > 128) {
@@ -314,6 +440,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const file = window._selectedZipFile;
         if (progressArea) {
             progressArea.style.display = 'block';
+            progressArea.scrollIntoView({ behavior: 'smooth', block: 'center' });
             progressText.textContent = window.i18n ? window.i18n.t('AddMusic.progress_analyzing_zip') : "ZIPファイルを解析中...";
         }
 
@@ -328,6 +455,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 password: currentZipPassword 
             });
             if (res.status === 'success') {
+                importMode = 'zip';
                 scannedData = res.data;
                 renderTable('zip');
                 if(zipResultSection) zipResultSection.style.display = 'block';
@@ -450,8 +578,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     async function executeRegistration(type, dataList) {
-        if (progressArea) progressArea.style.display = 'block';
+        if (progressArea) {
+            progressArea.style.display = 'block';
+            progressArea.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
         if (progressText) progressText.textContent = window.i18n ? window.i18n.t('AddMusic.progress_registering') : "ライブラリへ登録中...";
+        if (btnExecZipImport) btnExecZipImport.disabled = true;
+        if (btnExecListImport) btnExecListImport.disabled = true;
         
         try {
             let res;
@@ -486,6 +619,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         } catch(err) {
             if (progressArea) progressArea.style.display = 'none';
             u.showAlert(window.i18n ? window.i18n.t('Common.error') : "エラー", resolveZipErrorMessage(err));
+        } finally {
+            if (btnExecZipImport) btnExecZipImport.disabled = false;
+            if (btnExecListImport) btnExecListImport.disabled = false;
         }
     }
 
@@ -704,6 +840,33 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.getElementById('importArtStatusText').textContent = window.i18n ? window.i18n.t('Manage.art_status_remove') : "削除予定 (反映前)";
         showImportArtError("");
     };
+
+    const btnSaveImportArt = document.getElementById('btnSaveImportArt');
+    if (btnSaveImportArt) {
+        btnSaveImportArt.onclick = async () => {
+            const isRemove = (artPreview.src === "REMOVE" || artPreview.src.includes("REMOVE"));
+            const item = scannedData[currentEditIndex];
+            if (item) {
+                if (isRemove) {
+                    delete item.artworkBase64;
+                    if (invoke) {
+                        item.imageData = await invoke("get_default_art_url");
+                    } else {
+                        item.imageData = 'icon/Chordia.png';
+                    }
+                } else {
+                    item.artworkBase64 = artPreview.src;
+                }
+            }
+            const modal = document.getElementById('importArtModal');
+            if (modal) {
+                modal.classList.remove('show');
+                setTimeout(() => modal.style.display = 'none', 300);
+            }
+            renderTable(importMode);
+            u.showToast(window.i18n ? window.i18n.t('AddMusic.msg_applied') : "反映しました", false);
+        };
+    }
 
     document.getElementById('btnCancelImportArt').onclick = () => {
         const modal = document.getElementById('importArtModal');

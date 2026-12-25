@@ -345,6 +345,7 @@ fn main() {
             library::mutate::delete_song_by_id, 
             library::mutate::update_multiple_songs, 
             library::mutate::delete_multiple_songs, 
+            library::import::read_text_file_from_path,
             library::import::parse_list_import, 
             library::import::execute_final_list_import, 
             library::import::check_import_duplicates, 
