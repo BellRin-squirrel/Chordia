@@ -4,6 +4,7 @@ import {
   TouchableWithoutFeedback, FlatList, Animated, Easing, Platform, type StyleProp, type ViewStyle 
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import {
   Button as SwiftUIButton,
@@ -110,6 +111,10 @@ export const PlaylistCoverModals: React.FC<PlaylistCoverModalsProps> = ({
   const sheetAnimCover = useRef(new Animated.Value(0)).current;
   const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
   const swiftUIColor = toSwiftUIColor(themeColor);
+  const glassTint = isDark ? 'rgba(28, 28, 32, 0.58)' : 'rgba(255, 255, 255, 0.64)';
+  const glassReadabilityOverlay = isDark ? 'rgba(22, 22, 26, 0.24)' : 'rgba(255, 255, 255, 0.30)';
+  const glassBorderColor = isDark ? 'rgba(255, 255, 255, 0.20)' : 'rgba(255, 255, 255, 0.78)';
+  const backdropOverlayColor = isDark ? 'rgba(0, 0, 0, 0.42)' : 'rgba(0, 0, 0, 0.16)';
 
   useEffect(() => {
     if (coverPickerTarget) {
@@ -230,27 +235,44 @@ export const PlaylistCoverModals: React.FC<PlaylistCoverModalsProps> = ({
       >
         <View style={{
           flex: 1,
-          backgroundColor: 'rgba(0,0,0,0.65)',
           justifyContent: 'center',
           padding: 20,
           paddingTop: Math.max(insets?.top || 0, 20),
           paddingBottom: Math.max(insets?.bottom || 0, 20),
         }}>
+          <BlurView
+            pointerEvents="none"
+            intensity={Platform.OS === 'ios' ? 30 : 45}
+            tint={isDark ? 'dark' : 'light'}
+            style={[StyleSheet.absoluteFill, { backgroundColor: backdropOverlayColor }]}
+          />
           <View style={{
             maxHeight: '80%',
             backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card,
             borderRadius: 24,
             overflow: 'hidden',
-            borderWidth: useLiquidGlass ? 0 : 1.5,
-            borderColor: dynamicStyles.border,
+            borderWidth: useLiquidGlass ? StyleSheet.hairlineWidth : 1.5,
+            borderColor: useLiquidGlass ? glassBorderColor : dynamicStyles.border,
+            shadowColor: '#000',
+            shadowOffset: { width: 0, height: 10 },
+            shadowOpacity: isDark ? 0.35 : 0.14,
+            shadowRadius: 20,
+            elevation: 12,
           }}>
             {useLiquidGlass && (
-              <GlassView
-                pointerEvents="none"
-                glassEffectStyle="regular"
-                colorScheme={isDark ? 'dark' : 'light'}
-                style={StyleSheet.absoluteFill}
-              />
+              <>
+                <GlassView
+                  pointerEvents="none"
+                  glassEffectStyle="regular"
+                  colorScheme={isDark ? 'dark' : 'light'}
+                  tintColor={glassTint}
+                  style={StyleSheet.absoluteFill}
+                />
+                <View
+                  pointerEvents="none"
+                  style={[StyleSheet.absoluteFill, { backgroundColor: glassReadabilityOverlay }]}
+                />
+              </>
             )}
             <Text style={{ color: dynamicStyles.text, fontSize: 17, fontWeight: 'bold', padding: 18 }}>
               {t('choose_song_cover_title', language)}

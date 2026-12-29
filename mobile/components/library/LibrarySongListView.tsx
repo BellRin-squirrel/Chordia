@@ -1,24 +1,27 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { 
-  View, Text, FlatList, Image, TouchableOpacity, 
+  View, Text, FlatList, Image, TouchableOpacity, Modal, TouchableWithoutFeedback,
   Keyboard, Platform, StyleSheet, Animated, Easing, useWindowDimensions
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BlurView } from 'expo-blur';
-import { isLiquidGlassAvailable } from 'expo-glass-effect';
+import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import {
   Button as SwiftUIButton,
+  Divider as SwiftUIDivider,
   Host as SwiftUIHost,
   HStack,
   Image as SwiftUIImage,
+  Menu as SwiftUIMenu,
   Text as SwiftUIText,
 } from '@expo/ui/swift-ui';
 import {
   buttonBorderShape,
   buttonStyle,
   controlSize,
+  disabled,
   font,
   foregroundStyle,
   frame,
@@ -43,6 +46,18 @@ const SONG_ROW_HEIGHT = 72;
 
 const memorySongDurationCache: Record<string, number> = {};
 const memoryCollectionDurationCache: Record<string, number> = {};
+
+const toSwiftUIColor = (color: string) => {
+  if (!color) return '#007AFF';
+  const rgbMatch = color.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (rgbMatch) {
+    const hex = [rgbMatch[1], rgbMatch[2], rgbMatch[3]]
+      .map((n) => Math.max(0, Math.min(255, parseInt(n, 10))).toString(16).padStart(2, '0'))
+      .join('');
+    return `#${hex}`;
+  }
+  return color;
+};
 
 const formatCollectionTotalDuration = (totalSeconds: number, language: LanguageCode): string => {
   const safeSec = Math.max(0, totalSeconds);
@@ -72,6 +87,9 @@ interface SongListRowProps {
   item: any;
   rowKey: string;
   isHidden: boolean;
+  isSelectionMode: boolean;
+  isSelected: boolean;
+  themeColor: string;
   isDark: boolean;
   textColor: string;
   subTextColor: string;
@@ -82,6 +100,7 @@ interface SongListRowProps {
   addToPlaylistLabel: string;
   AnimatedMenuButton: any;
   onPressRow: (item: any) => void;
+  onToggleSelect: (uri: string) => void;
   onLongPressRow: (
     item: any,
     layout: { x: number; y: number; width: number; height: number } | undefined,
@@ -98,6 +117,9 @@ const SongListRow = React.memo<SongListRowProps>(({
   item,
   rowKey,
   isHidden,
+  isSelectionMode,
+  isSelected,
+  themeColor,
   isDark,
   textColor,
   subTextColor,
@@ -108,6 +130,7 @@ const SongListRow = React.memo<SongListRowProps>(({
   addToPlaylistLabel,
   AnimatedMenuButton,
   onPressRow,
+  onToggleSelect,
   onLongPressRow,
   onPressMenuButton,
   onNativeMenuAction,
@@ -121,7 +144,7 @@ const SongListRow = React.memo<SongListRowProps>(({
   itemRef.current = item;
 
   const rowMenuItems = useMemo<NativeMenuItem[]>(() => {
-    if (Platform.OS !== 'ios') return baseMenuItems;
+    if (Platform.OS !== 'ios' || isSelectionMode) return baseMenuItems;
     const songFname = item?.musicFilename?.split(/[\\/]/).pop()?.toLowerCase() || '';
     const subPlaylistItems: NativeMenuItem[] = [];
 
@@ -156,9 +179,10 @@ const SongListRow = React.memo<SongListRowProps>(({
       ...subPlaylistItems,
       ...baseMenuItems,
     ];
-  }, [item?.musicFilename, playlistCandidates, bulkAddLabel, addToPlaylistLabel, baseMenuItems]);
+  }, [isSelectionMode, item?.musicFilename, playlistCandidates, bulkAddLabel, addToPlaylistLabel, baseMenuItems]);
 
   const handlePressIn = () => {
+    if (isSelectionMode) return;
     isLongPressedRef.current = false;
     chargeScale.stopAnimation();
     chargeScale.setValue(1);
@@ -180,6 +204,7 @@ const SongListRow = React.memo<SongListRowProps>(({
   };
 
   const handlePressOut = () => {
+    if (isSelectionMode) return;
     if (!isLongPressedRef.current) {
       Animated.timing(chargeScale, {
         toValue: 1,
@@ -191,12 +216,20 @@ const SongListRow = React.memo<SongListRowProps>(({
   };
 
   const handlePress = () => {
+    if (isSelectionMode) {
+      Keyboard.dismiss();
+      if (itemRef.current?.localMusicUri) {
+        onToggleSelect(itemRef.current.localMusicUri);
+      }
+      return;
+    }
     handlePressOut();
     Keyboard.dismiss();
     onPressRow(itemRef.current);
   };
 
   const handleLongPress = () => {
+    if (isSelectionMode) return;
     isLongPressedRef.current = true;
     Keyboard.dismiss();
     try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch (_) {}
@@ -247,6 +280,44 @@ const SongListRow = React.memo<SongListRowProps>(({
     Keyboard.dismiss();
     onPressRow(itemRef.current);
   }, [onPressRow]);
+
+  if (isSelectionMode) {
+    return (
+      <TouchableOpacity
+        style={[
+          styles.songRow,
+          {
+            height: SONG_ROW_HEIGHT,
+            paddingVertical: 6,
+            paddingLeft: 18,
+            paddingRight: 20,
+            borderBottomWidth: 0,
+            backgroundColor: isSelected
+              ? (isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)')
+              : 'transparent',
+          },
+        ]}
+        onPress={handlePress}
+        activeOpacity={0.6}
+      >
+        <View style={{ marginRight: 14 }}>
+          <Ionicons
+            name={isSelected ? 'checkmark-circle' : 'ellipse-outline'}
+            size={24}
+            color={isSelected ? themeColor : subTextColor}
+          />
+        </View>
+        <Image
+          source={item.localImageUri ? { uri: item.localImageUri } : DEFAULT_ICON}
+          style={styles.smallArt}
+        />
+        <View style={{ flex: 1, minWidth: 0, overflow: 'hidden', marginRight: 4 }}>
+          <MarqueeText text={item.title} style={[styles.songTitle, { color: textColor }]} />
+          <MarqueeText text={item.artist} style={[styles.songSub, { color: subTextColor, marginTop: 2 }]} />
+        </View>
+      </TouchableOpacity>
+    );
+  }
 
   if (Platform.OS === 'ios') {
     return (
@@ -371,6 +442,7 @@ export const LibrarySongListView = ({
   isCurrentPlaylistPinned = false, onTogglePinPlaylist,
   songRowActions, activeMorphSongKey, onOpenSongRowActionSheet,
   localPlaylists = [], localLibrary = [], allSongsCoverUri = null,
+  selectionStartTrigger = 0, selectionResetTrigger = 0,
 }: any) => {
 
   const isPlaylist = currentSelectionType === 'PLAYLIST';
@@ -383,10 +455,37 @@ export const LibrarySongListView = ({
   const screenBg = dynamicStyles.screenBg || dynamicStyles.bg;
   const collectionBtnColor = isDark ? '#ffffff' : '#000000';
   const previewCardBgColor = dynamicStyles.card || (isDark ? '#1c1c1e' : '#ffffff');
+  const swiftUIColor = toSwiftUIColor(themeColor);
+  const swiftUISubColor = toSwiftUIColor(dynamicStyles.subText || '#8e8e93');
+
+  const [isSelectionMode, setIsSelectionMode] = useState(false);
+  const [selectedSongUris, setSelectedSongUris] = useState<Set<string>>(new Set());
+  const [androidSelectionSheetVisible, setAndroidSelectionSheetVisible] = useState(false);
+
+  useEffect(() => {
+    if (selectionStartTrigger > 0 && showPlaylistHeaderMenu) {
+      setIsSelectionMode(true);
+      setSelectedSongUris(new Set());
+    }
+  }, [selectionStartTrigger, showPlaylistHeaderMenu]);
+
+  useEffect(() => {
+    if (selectionResetTrigger > 0) {
+      setIsSelectionMode(false);
+      setSelectedSongUris(new Set());
+      setAndroidSelectionSheetVisible(false);
+    }
+  }, [selectionResetTrigger]);
+
+  useEffect(() => {
+    setIsSelectionMode(false);
+    setSelectedSongUris(new Set());
+    setAndroidSelectionSheetVisible(false);
+  }, [currentSelectionType, currentPlaylist?.id]);
 
   const topButtonOffset = (insets?.top || 0) + (isPad ? 22 : 12);
   const rightBaseMargin = Math.max(insets?.right || 0, 16);
-  const leftBackReservedWidth = (isLandscape ? Math.max(insets?.left || 0, 16) : 16) + 48 + 12;
+  const leftBackReservedWidth = (isLandscape ? Math.max(insets?.left || 0, 16) : 16) + (isSelectionMode ? 100 : 48 + 12);
 
   const collectionCacheKey = useMemo(() => {
     if (searchQuery && searchQuery.trim().length > 0) return null;
@@ -437,6 +536,20 @@ export const LibrarySongListView = ({
       });
   }, [localPlaylists, localLibrary]);
 
+  const selectedSongs = useMemo(
+    () => (Array.isArray(songs) ? songs.filter((s: any) => s?.localMusicUri && selectedSongUris.has(s.localMusicUri)) : []),
+    [songs, selectedSongUris]
+  );
+
+  const availablePlaylistsForSelected = useMemo(() => {
+    if (selectedSongs.length === 0) return [];
+    const targetFnames = selectedSongs
+      .map((s: any) => s?.musicFilename?.split(/[\\/]/).pop()?.toLowerCase())
+      .filter(Boolean);
+    if (targetFnames.length === 0) return [];
+    return playlistCandidates.filter((pl) => targetFnames.some((fn: string) => !pl.fnames.has(fn)));
+  }, [selectedSongs, playlistCandidates]);
+
   const baseMenuItems: NativeMenuItem[] = useMemo(
     () => [
       {
@@ -485,6 +598,8 @@ export const LibrarySongListView = ({
 
   const songsRef = useRef(songs);
   songsRef.current = songs;
+  const selectedSongsRef = useRef(selectedSongs);
+  selectedSongsRef.current = selectedSongs;
   const collectionContextRef = useRef(collectionContext);
   collectionContextRef.current = collectionContext;
   const startQueueRef = useRef(startQueue);
@@ -500,6 +615,32 @@ export const LibrarySongListView = ({
     setSearchQuery('');
     Keyboard.dismiss();
   }, [setIsSearching, setSearchQuery]);
+
+  const exitSelectionMode = useCallback(() => {
+    setIsSelectionMode(false);
+    setSelectedSongUris(new Set());
+    setAndroidSelectionSheetVisible(false);
+  }, []);
+
+  const handleToggleSelect = useCallback((uri: string) => {
+    setSelectedSongUris((prev) => {
+      const next = new Set(prev);
+      if (next.has(uri)) next.delete(uri);
+      else next.add(uri);
+      return next;
+    });
+  }, []);
+
+  const handleToggleSelectAll = useCallback(() => {
+    const visibleUris = (Array.isArray(songs) ? songs : []).map((s: any) => s?.localMusicUri).filter(Boolean);
+    if (visibleUris.length === 0) return;
+    const allSelected = visibleUris.every((u: string) => selectedSongUris.has(u));
+    if (allSelected) {
+      setSelectedSongUris(new Set());
+    } else {
+      setSelectedSongUris(new Set(visibleUris));
+    }
+  }, [songs, selectedSongUris]);
 
   useEffect(() => {
     let cancelled = false;
@@ -683,11 +824,15 @@ export const LibrarySongListView = ({
   const renderSongItem = useCallback(
     ({ item, index }: { item: any; index: number }) => {
       const rowKey = String(item.localMusicUri || item.musicFilename || index);
+      const isSelected = Boolean(item?.localMusicUri && selectedSongUris.has(item.localMusicUri));
       return (
         <SongListRow
           item={item}
           rowKey={rowKey}
           isHidden={activeMorphSongKey === rowKey}
+          isSelectionMode={isSelectionMode}
+          isSelected={isSelected}
+          themeColor={themeColor}
           isDark={isDark}
           textColor={dynamicStyles.text}
           subTextColor={dynamicStyles.subText}
@@ -698,6 +843,7 @@ export const LibrarySongListView = ({
           addToPlaylistLabel={addToPlaylistLabel}
           AnimatedMenuButton={AnimatedMenuButton}
           onPressRow={handlePressRow}
+          onToggleSelect={handleToggleSelect}
           onLongPressRow={handleLongPressRow}
           onPressMenuButton={() => {}}
           onNativeMenuAction={handleNativeMenuAction}
@@ -706,6 +852,9 @@ export const LibrarySongListView = ({
     },
     [
       activeMorphSongKey,
+      isSelectionMode,
+      selectedSongUris,
+      themeColor,
       isDark,
       dynamicStyles.text,
       dynamicStyles.subText,
@@ -716,13 +865,128 @@ export const LibrarySongListView = ({
       addToPlaylistLabel,
       AnimatedMenuButton,
       handlePressRow,
+      handleToggleSelect,
       handleLongPressRow,
       handleNativeMenuAction,
     ]
   );
 
+  const selectionMenuItems = [
+    <SwiftUIMenu key="sel_add_pl" label={t('add_to_playlist', language)} systemImage="plus.circle">
+      {availablePlaylistsForSelected.map((pl) => (
+        <SwiftUIButton
+          key={`sel_pl_${pl.id}`}
+          label={pl.name}
+          systemImage={pl.isSmart ? 'bolt' : 'music.note.list'}
+          onPress={() =>
+            setTimeout(() => {
+              songRowActionsRef.current?.onAddMultipleToSinglePlaylist?.(selectedSongsRef.current, pl.id);
+            }, 100)
+          }
+        />
+      ))}
+      {availablePlaylistsForSelected.length > 0 && <SwiftUIDivider key="sel_pl_div" />}
+      <SwiftUIButton
+        key="sel_pl_bulk"
+        label={t('bulk_add_to_playlist', language)}
+        systemImage="checklist"
+        onPress={() =>
+          setTimeout(() => {
+            songRowActionsRef.current?.onAddMultipleToPlaylist?.(selectedSongsRef.current);
+          }, 100)
+        }
+      />
+    </SwiftUIMenu>,
+    ...(showRemove
+      ? [
+          <SwiftUIButton
+            key="sel_remove_pl"
+            label={t('remove_from_this_playlist', language)}
+            systemImage="minus.circle"
+            role="destructive"
+            onPress={() =>
+              setTimeout(() => {
+                songRowActionsRef.current?.onRemoveMultipleFromPlaylist?.(selectedSongsRef.current);
+              }, 100)
+            }
+          />,
+        ]
+      : []),
+    <SwiftUIDivider key="sel_div_del" />,
+    <SwiftUIButton
+      key="sel_del_lib"
+      label={t('delete_from_library_permanently', language)}
+      systemImage="trash"
+      role="destructive"
+      onPress={() =>
+        setTimeout(() => {
+          songRowActionsRef.current?.onDeleteMultiplePermanently?.(selectedSongsRef.current);
+        }, 100)
+      }
+    />,
+  ];
+
   const renderRightCapsulePlaylistMenu = () => {
     if (!showPlaylistHeaderMenu || !playlistMenuActions) return null;
+
+    if (isSelectionMode) {
+      if (Platform.OS === 'ios') {
+        if (selectedSongs.length === 0) {
+          return (
+            <SwiftUIButton
+              key="sel_capsule_disabled"
+              label=""
+              onPress={() => {}}
+              modifiers={[
+                buttonStyle('plain'),
+                frame({ width: 42, height: 44, alignment: 'center' }),
+                disabled(true),
+              ]}
+            >
+              <HStack modifiers={[frame({ width: 42, height: 44, alignment: 'center' })]}>
+                <SwiftUIImage systemName="ellipsis" size={18} color={swiftUISubColor} />
+              </HStack>
+            </SwiftUIButton>
+          );
+        }
+        return (
+          <SwiftUIMenu
+            key="sel_capsule_active"
+            label={
+              <HStack modifiers={[frame({ width: 42, height: 44, alignment: 'center' })]}>
+                <SwiftUIImage systemName="ellipsis" size={18} color={swiftUIColor} />
+              </HStack>
+            }
+            modifiers={[
+              buttonStyle('plain'),
+              frame({ width: 42, height: 44, alignment: 'center' }),
+            ]}
+          >
+            {selectionMenuItems}
+          </SwiftUIMenu>
+        );
+      }
+
+      return (
+        <TouchableOpacity
+          onPress={() => {
+            if (selectedSongs.length > 0) setAndroidSelectionSheetVisible(true);
+          }}
+          disabled={selectedSongs.length === 0}
+          style={{
+            width: 42,
+            height: 44,
+            justifyContent: 'center',
+            alignItems: 'center',
+            opacity: selectedSongs.length === 0 ? 0.38 : 1,
+          }}
+          activeOpacity={0.7}
+        >
+          <Ionicons name="ellipsis-horizontal" size={20} color={themeColor} />
+        </TouchableOpacity>
+      );
+    }
+
     return (
       <PlaylistSwiftUIMenu
         playlist={currentPlaylist}
@@ -733,6 +997,7 @@ export const LibrarySongListView = ({
         isPinned={isCurrentPlaylistPinned}
         hasSongCovers={hasCurrentPlaylistSongCovers}
         hasCustomCover={hasCurrentPlaylistCustomCover}
+        onSelectSongs={() => setIsSelectionMode(true)}
         onTogglePin={!currentPlaylist?.isAll ? () => onTogglePinPlaylist?.(currentPlaylist.id) : undefined}
         onRename={playlistMenuActions.onRename}
         onChangeCover={playlistMenuActions.onChangeCover}
@@ -753,6 +1018,71 @@ export const LibrarySongListView = ({
 
   const renderRightSplitPlaylistMenu = () => {
     if (!showPlaylistHeaderMenu || !playlistMenuActions) return null;
+
+    if (isSelectionMode) {
+      if (Platform.OS === 'ios') {
+        if (selectedSongs.length === 0) {
+          return (
+            <View style={{ opacity: 0.38 }}>
+              <SwiftUIHost key="sel_split_disabled" matchContents colorScheme={isDark ? 'dark' : 'light'}>
+                <SwiftUIButton
+                  label={t('multiple_selection', language)}
+                  systemImage="ellipsis"
+                  onPress={() => {}}
+                  modifiers={[
+                    buttonStyle(useLiquidGlass ? 'glass' : 'bordered'),
+                    controlSize('extraLarge'),
+                    labelStyle('iconOnly'),
+                    buttonBorderShape('circle'),
+                    foregroundStyle(swiftUIColor),
+                    disabled(true),
+                  ]}
+                />
+              </SwiftUIHost>
+            </View>
+          );
+        }
+        return (
+          <SwiftUIHost key="sel_split_active" matchContents colorScheme={isDark ? 'dark' : 'light'}>
+            <SwiftUIMenu
+              label={t('multiple_selection', language)}
+              systemImage="ellipsis"
+              modifiers={[
+                buttonStyle(useLiquidGlass ? 'glass' : 'bordered'),
+                controlSize('extraLarge'),
+                labelStyle('iconOnly'),
+                buttonBorderShape('circle'),
+                foregroundStyle(swiftUIColor),
+              ]}
+            >
+              {selectionMenuItems}
+            </SwiftUIMenu>
+          </SwiftUIHost>
+        );
+      }
+
+      return (
+        <TouchableOpacity
+          onPress={() => {
+            if (selectedSongs.length > 0) setAndroidSelectionSheetVisible(true);
+          }}
+          disabled={selectedSongs.length === 0}
+          style={{
+            width: 44,
+            height: 44,
+            borderRadius: 22,
+            justifyContent: 'center',
+            alignItems: 'center',
+            backgroundColor: isDark ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.07)',
+            opacity: selectedSongs.length === 0 ? 0.38 : 1,
+          }}
+          activeOpacity={0.7}
+        >
+          <Ionicons name="ellipsis-horizontal" size={20} color={themeColor} />
+        </TouchableOpacity>
+      );
+    }
+
     return (
       <PlaylistSwiftUIMenu
         playlist={currentPlaylist}
@@ -763,6 +1093,7 @@ export const LibrarySongListView = ({
         isPinned={isCurrentPlaylistPinned}
         hasSongCovers={hasCurrentPlaylistSongCovers}
         hasCustomCover={hasCurrentPlaylistCustomCover}
+        onSelectSongs={() => setIsSelectionMode(true)}
         onTogglePin={!currentPlaylist?.isAll ? () => onTogglePinPlaylist?.(currentPlaylist.id) : undefined}
         onRename={playlistMenuActions.onRename}
         onChangeCover={playlistMenuActions.onChangeCover}
@@ -780,6 +1111,90 @@ export const LibrarySongListView = ({
       />
     );
   };
+
+  const renderTopLeftControl = () => {
+    if (!isSelectionMode) {
+      return renderFloatingBackButton();
+    }
+
+    return (
+      <View style={{
+        position: 'absolute',
+        top: topButtonOffset,
+        left: isLandscape ? Math.max(insets?.left || 0, 16) : 16,
+        zIndex: 45,
+      }}>
+        {Platform.OS === 'ios' ? (
+          <SwiftUIHost matchContents colorScheme={isDark ? 'dark' : 'light'}>
+            <SwiftUIButton
+              label={t('done_btn', language)}
+              onPress={exitSelectionMode}
+              modifiers={[
+                buttonStyle(useLiquidGlass ? 'glass' : 'bordered'),
+                buttonBorderShape('capsule'),
+                controlSize('large'),
+                foregroundStyle(swiftUIColor),
+              ]}
+            />
+          </SwiftUIHost>
+        ) : (
+          <GlassActionButton
+            isDark={isDark}
+            glassTintColor={themeColor}
+            onPress={exitSelectionMode}
+            style={{
+              height: 40,
+              paddingHorizontal: 16,
+              borderRadius: 20,
+              backgroundColor: themeColor,
+              justifyContent: 'center',
+              alignItems: 'center',
+            }}
+          >
+            <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 14 }}>{t('done_btn', language)}</Text>
+          </GlassActionButton>
+        )}
+      </View>
+    );
+  };
+
+  const allVisibleSelected = Array.isArray(songs) && songs.length > 0 && songs.every((s: any) => s?.localMusicUri && selectedSongUris.has(s.localMusicUri));
+  const selectionToolbar = isSelectionMode ? (
+    <View
+      style={{
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingHorizontal: 16,
+        paddingVertical: 10,
+        marginHorizontal: 16,
+        marginBottom: 8,
+        borderRadius: 16,
+        overflow: 'hidden',
+        backgroundColor: useLiquidGlass ? 'transparent' : (isDark ? 'rgba(44,44,46,0.9)' : 'rgba(242,242,247,0.92)'),
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: isDark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.08)',
+      }}
+    >
+      {useLiquidGlass && (
+        <GlassView
+          pointerEvents="none"
+          glassEffectStyle="regular"
+          colorScheme={isDark ? 'dark' : 'light'}
+          tintColor={isDark ? 'rgba(28,28,32,0.58)' : 'rgba(255,255,255,0.64)'}
+          style={StyleSheet.absoluteFill}
+        />
+      )}
+      <TouchableOpacity onPress={handleToggleSelectAll} activeOpacity={0.7}>
+        <Text style={{ color: themeColor, fontWeight: 'bold', fontSize: 13 }}>
+          {allVisibleSelected ? t('deselect_all', language) : t('select_all', language)}
+        </Text>
+      </TouchableOpacity>
+      <Text style={{ color: dynamicStyles.subText, fontSize: 13, fontWeight: '600' }}>
+        {t('selected_count', language)}: <Text style={{ color: themeColor, fontWeight: 'bold' }}>{selectedSongs.length}</Text> / {Array.isArray(songs) ? songs.length : 0} {t('songs_count', language)}
+      </Text>
+    </View>
+  ) : null;
 
   const landscapeArtSize = height * 0.4;
   const heroSectionElement = isSearching ? null : (
@@ -812,84 +1227,86 @@ export const LibrarySongListView = ({
         </Text>
       </View>
       
-      <View style={{ flexDirection: 'row', width: '100%', justifyContent: 'center', gap: 10, marginTop: 15, paddingHorizontal: 10 }}>
-        {Platform.OS === 'ios' ? (
-          <>
-            <SwiftUIHost
-              style={{ flex: 1, maxWidth: 165, height: 50 }}
-              colorScheme={isDark ? 'dark' : 'light'}
-            >
-              <SwiftUIButton
-                onPress={() => onPlayCollectionPress(songs, false)}
-                modifiers={[
-                  buttonStyle(useLiquidGlass ? 'glass' : 'bordered'),
-                  buttonBorderShape('capsule'),
-                  controlSize('large'),
-                  foregroundStyle(collectionBtnColor),
-                ]}
+      {!isSelectionMode && (
+        <View style={{ flexDirection: 'row', width: '100%', justifyContent: 'center', gap: 10, marginTop: 15, paddingHorizontal: 10 }}>
+          {Platform.OS === 'ios' ? (
+            <>
+              <SwiftUIHost
+                style={{ flex: 1, maxWidth: 165, height: 50 }}
+                colorScheme={isDark ? 'dark' : 'light'}
               >
-                <HStack
-                  spacing={8}
-                  modifiers={[frame({ maxWidth: Infinity, maxHeight: Infinity })]}
+                <SwiftUIButton
+                  onPress={() => onPlayCollectionPress(songs, false)}
+                  modifiers={[
+                    buttonStyle(useLiquidGlass ? 'glass' : 'bordered'),
+                    buttonBorderShape('capsule'),
+                    controlSize('large'),
+                    foregroundStyle(collectionBtnColor),
+                  ]}
                 >
-                  <SwiftUIImage systemName="play.fill" size={16} color={collectionBtnColor} />
-                  <SwiftUIText modifiers={[font({ size: 15, weight: 'bold' }), lineLimit(1), minimumScaleFactor(0.75)]}>
-                    {t('play_btn', language)}
-                  </SwiftUIText>
-                </HStack>
-              </SwiftUIButton>
-            </SwiftUIHost>
+                  <HStack
+                    spacing={8}
+                    modifiers={[frame({ maxWidth: Infinity, maxHeight: Infinity })]}
+                  >
+                    <SwiftUIImage systemName="play.fill" size={16} color={collectionBtnColor} />
+                    <SwiftUIText modifiers={[font({ size: 15, weight: 'bold' }), lineLimit(1), minimumScaleFactor(0.75)]}>
+                      {t('play_btn', language)}
+                    </SwiftUIText>
+                  </HStack>
+                </SwiftUIButton>
+              </SwiftUIHost>
 
-            <SwiftUIHost
-              style={{ flex: 1, maxWidth: 165, height: 50 }}
-              colorScheme={isDark ? 'dark' : 'light'}
-            >
-              <SwiftUIButton
-                onPress={() => onPlayCollectionPress(songs, true)}
-                modifiers={[
-                  buttonStyle(useLiquidGlass ? 'glass' : 'bordered'),
-                  buttonBorderShape('capsule'),
-                  controlSize('large'),
-                  foregroundStyle(collectionBtnColor),
-                ]}
+              <SwiftUIHost
+                style={{ flex: 1, maxWidth: 165, height: 50 }}
+                colorScheme={isDark ? 'dark' : 'light'}
               >
-                <HStack
-                  spacing={8}
-                  modifiers={[frame({ maxWidth: Infinity, maxHeight: Infinity })]}
+                <SwiftUIButton
+                  onPress={() => onPlayCollectionPress(songs, true)}
+                  modifiers={[
+                    buttonStyle(useLiquidGlass ? 'glass' : 'bordered'),
+                    buttonBorderShape('capsule'),
+                    controlSize('large'),
+                    foregroundStyle(collectionBtnColor),
+                  ]}
                 >
-                  <SwiftUIImage systemName="shuffle" size={16} color={collectionBtnColor} />
-                  <SwiftUIText modifiers={[font({ size: 15, weight: 'bold' }), lineLimit(1), minimumScaleFactor(0.75)]}>
-                    {t('shuffle_btn', language)}
-                  </SwiftUIText>
-                </HStack>
-              </SwiftUIButton>
-            </SwiftUIHost>
-          </>
-        ) : (
-          <>
-            <GlassActionButton
-              isDark={isDark}
-              onPress={() => onPlayCollectionPress(songs, false)}
-              style={[styles.plMainBtn, { maxWidth: 160, backgroundColor: hasBlurBackground ? 'transparent' : dynamicStyles.card, overflow: 'hidden' }, hasBlurBackground && { shadowOpacity: 0, elevation: 0, borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)' }]}
-              contentStyle={{ flexDirection: 'row', gap: 8 }}
-            >
-              {hasBlurBackground && <BlurView intensity={isDark ? 30 : 80} tint={isDark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />}
-              <Ionicons name="play" size={20} color={isDark ? '#fff' : '#000'} />
-              <Text style={[styles.plMainBtnText, { color: isDark ? '#fff' : '#000', fontSize: 14 }]}>{t('play_btn', language)}</Text>
-            </GlassActionButton>
-            <GlassActionButton
-              isDark={isDark}
-              onPress={() => onPlayCollectionPress(songs, true)}
-              style={[styles.plMainBtn, { maxWidth: 160, backgroundColor: hasBlurBackground ? 'transparent' : dynamicStyles.card, overflow: 'hidden' }, hasBlurBackground && { shadowOpacity: 0, elevation: 0, borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)' }]}
-              contentStyle={{ flexDirection: 'row', gap: 8 }}
-            >
-              {hasBlurBackground && <BlurView intensity={isDark ? 30 : 80} tint={isDark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />}
-              <Ionicons name="shuffle" size={20} color={isDark ? '#fff' : '#000'} />
-              <Text style={[styles.plMainBtnText, { color: isDark ? '#fff' : '#000', fontSize: 14 }]}>{t('shuffle_btn', language)}</Text>
-            </GlassActionButton>
-          </>
-        )}
-      </View>
+                  <HStack
+                    spacing={8}
+                    modifiers={[frame({ maxWidth: Infinity, maxHeight: Infinity })]}
+                  >
+                    <SwiftUIImage systemName="shuffle" size={16} color={collectionBtnColor} />
+                    <SwiftUIText modifiers={[font({ size: 15, weight: 'bold' }), lineLimit(1), minimumScaleFactor(0.75)]}>
+                      {t('shuffle_btn', language)}
+                    </SwiftUIText>
+                  </HStack>
+                </SwiftUIButton>
+              </SwiftUIHost>
+            </>
+          ) : (
+            <>
+              <GlassActionButton
+                isDark={isDark}
+                onPress={() => onPlayCollectionPress(songs, false)}
+                style={[styles.plMainBtn, { maxWidth: 160, backgroundColor: hasBlurBackground ? 'transparent' : dynamicStyles.card, overflow: 'hidden' }, hasBlurBackground && { shadowOpacity: 0, elevation: 0, borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)' }]}
+                contentStyle={{ flexDirection: 'row', gap: 8 }}
+              >
+                {hasBlurBackground && <BlurView intensity={isDark ? 30 : 80} tint={isDark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />}
+                <Ionicons name="play" size={20} color={isDark ? '#fff' : '#000'} />
+                <Text style={[styles.plMainBtnText, { color: isDark ? '#fff' : '#000', fontSize: 14 }]}>{t('play_btn', language)}</Text>
+              </GlassActionButton>
+              <GlassActionButton
+                isDark={isDark}
+                onPress={() => onPlayCollectionPress(songs, true)}
+                style={[styles.plMainBtn, { maxWidth: 160, backgroundColor: hasBlurBackground ? 'transparent' : dynamicStyles.card, overflow: 'hidden' }, hasBlurBackground && { shadowOpacity: 0, elevation: 0, borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)' }]}
+                contentStyle={{ flexDirection: 'row', gap: 8 }}
+              >
+                {hasBlurBackground && <BlurView intensity={isDark ? 30 : 80} tint={isDark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />}
+                <Ionicons name="shuffle" size={20} color={isDark ? '#fff' : '#000'} />
+                <Text style={[styles.plMainBtnText, { color: isDark ? '#fff' : '#000', fontSize: 14 }]}>{t('shuffle_btn', language)}</Text>
+              </GlassActionButton>
+            </>
+          )}
+        </View>
+      )}
     </View>
   );
 
@@ -919,7 +1336,7 @@ export const LibrarySongListView = ({
         />
       )}
 
-      {renderFloatingBackButton()}
+      {renderTopLeftControl()}
 
       <LiquidSearchHeaderControl
         isSearching={isSearching}
@@ -947,10 +1364,12 @@ export const LibrarySongListView = ({
               {heroSectionElement}
             </View>
           )}
-          <View style={{ flex: isSearching ? 1 : 1.5 }}>
+          <View style={{ flex: isSearching ? 1 : 1.5, paddingTop: (insets?.top || 0) + (isPad ? 80 : 64) }}>
+            {selectionToolbar}
             <FlatList
               ref={flatListRefLandscape} 
               data={songs}
+              extraData={{ isSelectionMode, selectedSongUris }}
               keyExtractor={keyExtractor}
               getItemLayout={getItemLayout}
               initialNumToRender={15}
@@ -960,33 +1379,96 @@ export const LibrarySongListView = ({
               removeClippedSubviews={false}
               style={{ flex: 1 }}
               keyboardShouldPersistTaps="handled"
-              ListHeaderComponent={<View style={{ paddingTop: (insets?.top || 0) + (isPad ? 80 : 64) }} />}
-              snapToOffsets={[0, 70]} 
-              snapToEnd={false} 
               renderItem={renderSongItem}
               contentContainerStyle={{ paddingBottom: 40 + (insets?.bottom || 0), paddingRight: Math.max(insets?.right || 0, 16) }}
             />
           </View>
         </View>
       ) : (
-        <FlatList
-          ref={flatListRefPortrait} 
-          data={songs}
-          keyExtractor={keyExtractor}
-          getItemLayout={getItemLayout}
-          initialNumToRender={15}
-          maxToRenderPerBatch={12}
-          updateCellsBatchingPeriod={16}
-          windowSize={21}
-          removeClippedSubviews={false}
-          style={StyleSheet.absoluteFill}
-          keyboardShouldPersistTaps="handled"
-          ListHeaderComponent={<View style={{ paddingTop: (insets?.top || 0) + (isPad ? 80 : 64) }}>{heroSectionElement}</View>}
-          snapToOffsets={[0, 70]} 
-          snapToEnd={false} 
-          renderItem={renderSongItem}
-          contentContainerStyle={{ paddingBottom: 180 + (insets?.bottom || 0) }}
-        />
+        <View style={StyleSheet.absoluteFill}>
+          {isSelectionMode && (
+            <View style={{ paddingTop: topButtonOffset + 54, zIndex: 20 }}>
+              {selectionToolbar}
+            </View>
+          )}
+          <FlatList
+            ref={flatListRefPortrait} 
+            data={songs}
+            extraData={{ isSelectionMode, selectedSongUris }}
+            keyExtractor={keyExtractor}
+            getItemLayout={getItemLayout}
+            initialNumToRender={15}
+            maxToRenderPerBatch={12}
+            updateCellsBatchingPeriod={16}
+            windowSize={21}
+            removeClippedSubviews={false}
+            style={{ flex: 1 }}
+            keyboardShouldPersistTaps="handled"
+            ListHeaderComponent={
+              isSelectionMode
+                ? null
+                : <View style={{ paddingTop: (insets?.top || 0) + (isPad ? 80 : 64) }}>{heroSectionElement}</View>
+            }
+            snapToOffsets={isSelectionMode ? undefined : [0, 70]} 
+            snapToEnd={false} 
+            renderItem={renderSongItem}
+            contentContainerStyle={{ paddingBottom: 180 + (insets?.bottom || 0) }}
+          />
+        </View>
+      )}
+
+      {/* Android フォールバック用の複数選択アクションシート */}
+      {Platform.OS !== 'ios' && (
+        <Modal visible={androidSelectionSheetVisible} transparent animationType="fade" onRequestClose={() => setAndroidSelectionSheetVisible(false)}>
+          <TouchableWithoutFeedback onPress={() => setAndroidSelectionSheetVisible(false)}>
+            <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end', paddingHorizontal: 15, paddingBottom: Math.max(insets?.bottom || 0, 20) + 15 }}>
+              <TouchableWithoutFeedback>
+                <View style={{ gap: 10 }}>
+                  <View style={{ backgroundColor: dynamicStyles.card, borderRadius: 20, overflow: 'hidden', borderWidth: 1, borderColor: dynamicStyles.border }}>
+                    <TouchableOpacity
+                      style={{ flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12, borderBottomWidth: 1, borderBottomColor: dynamicStyles.border }}
+                      onPress={() => {
+                        setAndroidSelectionSheetVisible(false);
+                        songRowActionsRef.current?.onAddMultipleToPlaylist?.(selectedSongsRef.current);
+                      }}
+                    >
+                      <Ionicons name="add-circle-outline" size={22} color={themeColor} />
+                      <Text style={{ color: dynamicStyles.text, fontSize: 16, fontWeight: '600' }}>{t('add_to_playlist', language)}</Text>
+                    </TouchableOpacity>
+                    {showRemove && (
+                      <TouchableOpacity
+                        style={{ flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12, borderBottomWidth: 1, borderBottomColor: dynamicStyles.border }}
+                        onPress={() => {
+                          setAndroidSelectionSheetVisible(false);
+                          songRowActionsRef.current?.onRemoveMultipleFromPlaylist?.(selectedSongsRef.current);
+                        }}
+                      >
+                        <Ionicons name="remove-circle-outline" size={22} color="#ef4444" />
+                        <Text style={{ color: '#ef4444', fontSize: 16, fontWeight: '600' }}>{t('remove_from_this_playlist', language)}</Text>
+                      </TouchableOpacity>
+                    )}
+                    <TouchableOpacity
+                      style={{ flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 }}
+                      onPress={() => {
+                        setAndroidSelectionSheetVisible(false);
+                        songRowActionsRef.current?.onDeleteMultiplePermanently?.(selectedSongsRef.current);
+                      }}
+                    >
+                      <Ionicons name="trash-outline" size={22} color="#ef4444" />
+                      <Text style={{ color: '#ef4444', fontSize: 16, fontWeight: '600' }}>{t('delete_from_library_permanently', language)}</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <TouchableOpacity
+                    style={{ backgroundColor: dynamicStyles.card, borderRadius: 16, height: 50, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: dynamicStyles.border }}
+                    onPress={() => setAndroidSelectionSheetVisible(false)}
+                  >
+                    <Text style={{ color: dynamicStyles.text, fontSize: 16, fontWeight: 'bold' }}>{t('cancel', language)}</Text>
+                  </TouchableOpacity>
+                </View>
+              </TouchableWithoutFeedback>
+            </View>
+          </TouchableWithoutFeedback>
+        </Modal>
       )}
     </View>
   );

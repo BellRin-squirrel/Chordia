@@ -567,4 +567,9 @@ export const es: Record<string, string> = {
   song_info_saved_alert: 'Información de la canción guardada.',
   pin_added_alert: 'Se fijó "{name}".',
   pin_removed_alert: 'Se dejó de fijar "{name}".',
+
+  select_songs: 'Seleccionar canciones',
+  delete_selected_from_playlist_desc: '¿Eliminar {count} canciones seleccionadas de "{playlist}"?\n(Los archivos de música del dispositivo no se eliminarán.)',
+  delete_selected_from_smart_pl_desc: '"{playlist}" es una playlist inteligente.\nSi eliminas las {count} canciones seleccionadas, se convertirá en una playlist normal.\n(Los archivos de música del dispositivo no se eliminarán.)\n¿Continuar?',
+  delete_selected_songs_permanently_desc: '¿Eliminar permanentemente las {count} canciones seleccionadas de tu biblioteca y dispositivo?\n(Esta acción no se puede deshacer.)',
 };

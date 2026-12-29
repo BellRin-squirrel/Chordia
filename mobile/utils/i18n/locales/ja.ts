@@ -566,4 +566,9 @@ export const ja: Record<string, string> = {
   song_info_saved_alert: '楽曲情報を保存しました。',
   pin_added_alert: '「{name}」をピン留めしました。',
   pin_removed_alert: '「{name}」のピン留めを解除しました。',
+
+  select_songs: '楽曲を選択',
+  delete_selected_from_playlist_desc: '「{playlist}」から選択した {count} 曲を削除しますか？\n(端末内の楽曲ファイルは削除されません)',
+  delete_selected_from_smart_pl_desc: '「{playlist}」はスマートプレイリストです。\n選択した {count} 曲を削除すると通常のプレイリストに変換されます。\n(端末内の楽曲ファイルは削除されません)\n続行しますか？',
+  delete_selected_songs_permanently_desc: '選択した {count} 曲をライブラリおよび端末から完全に削除しますか？\n(この操作は取り消せません)',
 };

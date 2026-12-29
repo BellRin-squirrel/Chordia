@@ -567,4 +567,9 @@ export const de: Record<string, string> = {
   song_info_saved_alert: 'Titelinformationen gespeichert.',
   pin_added_alert: '„{name}“ wurde angeheftet.',
   pin_removed_alert: 'Anheften für „{name}“ aufgehoben.',
+
+  select_songs: 'Titel auswählen',
+  delete_selected_from_playlist_desc: '{count} ausgewählte Titel aus „{playlist}“ entfernen?\n(Musikdateien auf dem Gerät werden nicht gelöscht.)',
+  delete_selected_from_smart_pl_desc: '„{playlist}“ ist eine intelligente Playlist.\nDurch das Entfernen der {count} ausgewählten Titel wird sie in eine normale Playlist umgewandelt.\n(Musikdateien auf dem Gerät werden nicht gelöscht.)\nFortfahren?',
+  delete_selected_songs_permanently_desc: 'Die {count} ausgewählten Titel dauerhaft aus Ihrer Mediathek und vom Gerät löschen?\n(Diese Aktion kann nicht rückgängig gemacht werden.)',
 };

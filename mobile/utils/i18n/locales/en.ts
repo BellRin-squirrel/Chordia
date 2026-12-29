@@ -567,4 +567,9 @@ export const en: Record<string, string> = {
   song_info_saved_alert: 'Song information saved.',
   pin_added_alert: 'Pinned "{name}".',
   pin_removed_alert: 'Unpinned "{name}".',
+
+  select_songs: 'Select Songs',
+  delete_selected_from_playlist_desc: 'Remove {count} selected songs from "{playlist}"?\n(Music files on your device will not be deleted.)',
+  delete_selected_from_smart_pl_desc: '"{playlist}" is a smart playlist.\nRemoving the {count} selected songs will convert it to a normal playlist.\n(Music files on your device will not be deleted.)\nContinue?',
+  delete_selected_songs_permanently_desc: 'Permanently delete the {count} selected songs from your library and device?\n(This action cannot be undone.)',
 };

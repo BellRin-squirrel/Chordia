@@ -9,6 +9,7 @@ import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { styles } from '../../styles/styles';
 import { LANGUAGES, LanguageCode, t } from '../../utils/i18n';
 import { LanguageSelectModal } from '../LanguageSelectModal';
+import { LiquidSegmentedControl } from '../ui/LiquidSegmentedControl';
 
 const PRESET_COLORS = [
   { r: 79, g: 70, b: 229 }, { r: 0, g: 122, b: 255 }, { r: 52, g: 199, b: 89 },
@@ -67,23 +68,23 @@ export const InfoSettingsView = ({
         <Text style={[styles.recentHeader, { color: dynamicStyles.text, marginLeft: 0, marginTop: 30 }]}>
           {t('appearance_setting', language)}
         </Text>
-        <View style={{ flexDirection: 'row', backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card, borderRadius: 18, overflow: 'hidden', marginTop: 12, borderWidth: useLiquidGlass ? 0 : 1, borderColor: dynamicStyles.border }}>
-          {useLiquidGlass && <GlassView pointerEvents="none" glassEffectStyle="regular" colorScheme={isDark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />}
-          {(['system', 'light', 'dark'] as const).map((mode) => {
-            const selected = appearanceMode === mode;
-            const label = mode === 'system' ? 'appearance_mode_system' : mode === 'light' ? 'appearance_mode_light' : 'appearance_mode_dark';
-            return (
-              <TouchableOpacity
-                key={mode}
-                onPress={() => changeAppearanceMode(mode)}
-                style={{ flex: 1, paddingVertical: 13, alignItems: 'center', backgroundColor: selected && !useLiquidGlass ? themeColor : 'transparent' }}
-              >
-                {useLiquidGlass && selected && <GlassView pointerEvents="none" glassEffectStyle="regular" colorScheme={isDark ? 'dark' : 'light'} tintColor={themeColor} style={StyleSheet.absoluteFill} />}
-                <Text style={{ color: selected ? textColor : dynamicStyles.text, fontSize: 13, fontWeight: '600' }}>{t(label, language)}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+        <LiquidSegmentedControl
+          items={[
+            { key: 'system', label: t('appearance_mode_system', language) },
+            { key: 'light', label: t('appearance_mode_light', language) },
+            { key: 'dark', label: t('appearance_mode_dark', language) },
+          ]}
+          selectedKey={appearanceMode}
+          onSelect={(key) => changeAppearanceMode(key as 'system' | 'light' | 'dark')}
+          themeColor={themeColor}
+          selectedTextColor={textColor}
+          unselectedTextColor={dynamicStyles.text}
+          cardColor={dynamicStyles.card}
+          borderColor={dynamicStyles.border}
+          isDark={isDark}
+          height={44}
+          style={{ marginTop: 12 }}
+        />
 
         {/* 背景カラー割合の調整スライダー */}
         <Text style={[styles.recentHeader, { color: dynamicStyles.text, marginLeft: 0, marginTop: 30 }]}>
@@ -126,50 +127,22 @@ export const InfoSettingsView = ({
         <Text style={[styles.recentHeader, { color: dynamicStyles.text, marginLeft: 0, marginTop: 40 }]}>
           {t('audio_engine', language)}
         </Text>
-        <View style={{ flexDirection: 'row', backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card, borderRadius: 25, overflow: 'hidden', marginTop: 15, borderWidth: useLiquidGlass ? 0 : 1, borderColor: dynamicStyles.border }}>
-          {useLiquidGlass && (
-            <GlassView
-              pointerEvents="none"
-              glassEffectStyle="regular"
-              colorScheme={isDark ? 'dark' : 'light'}
-              style={StyleSheet.absoluteFill}
-            />
-          )}
-          <TouchableOpacity 
-            style={{ flex: 1, padding: 15, alignItems: 'center', backgroundColor: audioEngine === 'rntp' && !useLiquidGlass ? themeColor : 'transparent', borderRadius: 25, overflow: 'hidden' }}
-            onPress={() => changeAudioEngine('rntp')}
-          >
-            {useLiquidGlass && audioEngine === 'rntp' && (
-              <GlassView
-                pointerEvents="none"
-                glassEffectStyle="regular"
-                colorScheme={isDark ? 'dark' : 'light'}
-                tintColor={themeColor}
-                style={StyleSheet.absoluteFill}
-              />
-            )}
-            <Text style={{ color: audioEngine === 'rntp' ? textColor : dynamicStyles.text, fontWeight: 'bold' }}>
-              {t('rntp_label', language)}
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity 
-            style={{ flex: 1, padding: 15, alignItems: 'center', backgroundColor: audioEngine === 'expo-av' && !useLiquidGlass ? themeColor : 'transparent', borderRadius: 25, overflow: 'hidden' }}
-            onPress={() => changeAudioEngine('expo-av')}
-          >
-            {useLiquidGlass && audioEngine === 'expo-av' && (
-              <GlassView
-                pointerEvents="none"
-                glassEffectStyle="regular"
-                colorScheme={isDark ? 'dark' : 'light'}
-                tintColor={themeColor}
-                style={StyleSheet.absoluteFill}
-              />
-            )}
-            <Text style={{ color: audioEngine === 'expo-av' ? textColor : dynamicStyles.text, fontWeight: 'bold' }}>
-              {t('expo_label', language)}
-            </Text>
-          </TouchableOpacity>
-        </View>
+        <LiquidSegmentedControl
+          items={[
+            { key: 'rntp', label: t('rntp_label', language) },
+            { key: 'expo-av', label: t('expo_label', language) },
+          ]}
+          selectedKey={audioEngine}
+          onSelect={(key) => changeAudioEngine(key)}
+          themeColor={themeColor}
+          selectedTextColor={textColor}
+          unselectedTextColor={dynamicStyles.text}
+          cardColor={dynamicStyles.card}
+          borderColor={dynamicStyles.border}
+          isDark={isDark}
+          height={48}
+          style={{ marginTop: 15 }}
+        />
         <Text style={{ color: dynamicStyles.subText, fontSize: 12, marginTop: 10, lineHeight: 18 }}>
           {t('audio_engine_desc', language)}
         </Text>

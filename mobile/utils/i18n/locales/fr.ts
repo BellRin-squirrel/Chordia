@@ -566,4 +566,9 @@ export const fr: Record<string, string> = {
   song_info_saved_alert: 'Informations du morceau enregistrées.',
   pin_added_alert: '« {name} » a été épinglé.',
   pin_removed_alert: '« {name} » a été désépinglé.',
+
+  select_songs: 'Sélectionner des morceaux',
+  delete_selected_from_playlist_desc: 'Supprimer les {count} morceaux sélectionnés de « {playlist} » ?\n(Les fichiers musicaux sur votre appareil ne seront pas supprimés.)',
+  delete_selected_from_smart_pl_desc: '« {playlist} » est une playlist intelligente.\nLa suppression des {count} morceaux sélectionnés la convertira en playlist normale.\n(Les fichiers musicaux sur votre appareil ne seront pas supprimés.)\nContinuer ?',
+  delete_selected_songs_permanently_desc: 'Supprimer définitivement les {count} morceaux sélectionnés de votre bibliothèque et de votre appareil ?\n(Cette action est irréversible.)',
 };

@@ -42,6 +42,7 @@ interface PlaylistSwiftUIMenuProps {
   isPinned?: boolean;
   hasSongCovers?: boolean;
   hasCustomCover?: boolean;
+  onSelectSongs?: (pl: any) => void;
   onTogglePin?: (pl: any) => void;
   onRename: (pl: any) => void;
   onChangeCover: (pl: any) => void;
@@ -68,6 +69,7 @@ export const PlaylistSwiftUIMenu: React.FC<PlaylistSwiftUIMenuProps> = ({
   isPinned = false,
   hasSongCovers = false,
   hasCustomCover = false,
+  onSelectSongs,
   onTogglePin,
   onRename,
   onChangeCover,
@@ -146,8 +148,21 @@ export const PlaylistSwiftUIMenu: React.FC<PlaylistSwiftUIMenuProps> = ({
       />
     );
 
+    const selectSongsItem = onSelectSongs
+      ? [
+          <SwiftUIButton
+            key="select_songs"
+            label={t('select_songs', language)}
+            systemImage="checkmark.circle"
+            onPress={() => setTimeout(() => onSelectSongs(playlist), 100)}
+          />,
+          <SwiftUIDivider key="div_select" />,
+        ]
+      : [];
+
     const menuItems = playlist.isAll
       ? [
+          ...selectSongsItem,
           coverMenuElement,
           <SwiftUIButton
             key="dup"
@@ -157,6 +172,7 @@ export const PlaylistSwiftUIMenu: React.FC<PlaylistSwiftUIMenuProps> = ({
           />,
         ]
       : [
+          ...selectSongsItem,
           ...(onTogglePin
             ? [
                 <SwiftUIButton

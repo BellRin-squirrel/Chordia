@@ -1,13 +1,40 @@
 import React, { useRef, useEffect } from 'react';
 import { 
-  View, Text, FlatList, Image, TouchableOpacity, Modal,
+  View, Text, FlatList, Image, TouchableOpacity, Modal, StyleSheet,
   TouchableWithoutFeedback, TextInput, Animated, Easing, 
   KeyboardAvoidingView, Platform, type StyleProp, type ViewStyle 
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
+import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
+import {
+  Button as SwiftUIButton,
+  Host as SwiftUIHost,
+} from '@expo/ui/swift-ui';
+import {
+  buttonBorderShape,
+  buttonStyle,
+  controlSize,
+  foregroundStyle,
+  frame,
+  labelStyle,
+} from '@expo/ui/swift-ui/modifiers';
 import { t } from '../../../utils/i18n';
+import { GlassActionButton } from '../../ui/GlassActionButton';
 
 const DEFAULT_ICON = require('../../../assets/images/icon.png');
+
+const toSwiftUIColor = (color: string) => {
+  if (!color) return '#007AFF';
+  const rgbMatch = color.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (rgbMatch) {
+    const hex = [rgbMatch[1], rgbMatch[2], rgbMatch[3]]
+      .map((n) => Math.max(0, Math.min(255, parseInt(n, 10))).toString(16).padStart(2, '0'))
+      .join('');
+    return `#${hex}`;
+  }
+  return color;
+};
 
 type LiquidGlassMenuOptionProps = {
   children: React.ReactNode;
@@ -146,6 +173,15 @@ export const PlaylistEditModals: React.FC<PlaylistEditModalsProps> = ({
   language = 'ja',
 }) => {
   const sheetAnimHeader = useRef(new Animated.Value(0)).current;
+  const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
+  const swiftUIColor = toSwiftUIColor(themeColor);
+  const swiftUISubColor = toSwiftUIColor(dynamicStyles.subText || '#8e8e93');
+
+  const glassTint = isDark ? 'rgba(28, 28, 32, 0.58)' : 'rgba(255, 255, 255, 0.64)';
+  const glassReadabilityOverlay = isDark ? 'rgba(22, 22, 26, 0.24)' : 'rgba(255, 255, 255, 0.30)';
+  const glassBorderColor = isDark ? 'rgba(255, 255, 255, 0.20)' : 'rgba(255, 255, 255, 0.78)';
+  const backdropOverlayColor = isDark ? 'rgba(0, 0, 0, 0.42)' : 'rgba(0, 0, 0, 0.16)';
+  const inputBorderColor = isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.10)';
 
   useEffect(() => {
     if (headerMenuVisible) {
@@ -162,6 +198,109 @@ export const PlaylistEditModals: React.FC<PlaylistEditModalsProps> = ({
   };
 
   const isPlaylistsCategory = headerMenuCategory === 'PLAYLISTS';
+
+  const renderModalBackdropBlur = () => (
+    <BlurView
+      pointerEvents="none"
+      intensity={Platform.OS === 'ios' ? 30 : 45}
+      tint={isDark ? 'dark' : 'light'}
+      style={[StyleSheet.absoluteFill, { backgroundColor: backdropOverlayColor }]}
+    />
+  );
+
+  const renderLiquidGlassCardBackground = () =>
+    useLiquidGlass ? (
+      <>
+        <GlassView
+          pointerEvents="none"
+          glassEffectStyle="regular"
+          colorScheme={isDark ? 'dark' : 'light'}
+          tintColor={glassTint}
+          style={StyleSheet.absoluteFill}
+        />
+        <View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { backgroundColor: glassReadabilityOverlay }]}
+        />
+      </>
+    ) : null;
+
+  const renderLiquidCloseButton = (onPress: () => void) => {
+    if (Platform.OS === 'ios') {
+      return (
+        <SwiftUIHost matchContents colorScheme={isDark ? 'dark' : 'light'}>
+          <SwiftUIButton
+            label={t('close', language)}
+            systemImage="xmark"
+            onPress={onPress}
+            modifiers={[
+              buttonStyle(useLiquidGlass ? 'glass' : 'bordered'),
+              controlSize('regular'),
+              labelStyle('iconOnly'),
+              buttonBorderShape('circle'),
+              foregroundStyle(swiftUISubColor),
+            ]}
+          />
+        </SwiftUIHost>
+      );
+    }
+
+    return (
+      <GlassActionButton
+        isDark={isDark}
+        onPress={onPress}
+        style={{
+          width: 34,
+          height: 34,
+          borderRadius: 17,
+          backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)',
+          justifyContent: 'center',
+          alignItems: 'center',
+        }}
+      >
+        <Ionicons name="close" size={18} color={dynamicStyles.subText} />
+      </GlassActionButton>
+    );
+  };
+
+  const renderLiquidSearchBox = (value: string, onChangeText: (q: string) => void) => (
+    <View style={{
+      flexDirection: 'row',
+      alignItems: 'center',
+      height: 42,
+      borderRadius: 14,
+      paddingHorizontal: 12,
+      backgroundColor: useLiquidGlass ? 'transparent' : (isDark ? '#2c2c2e' : '#f2f2f7'),
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: useLiquidGlass ? inputBorderColor : dynamicStyles.border,
+      marginBottom: 10,
+      overflow: 'hidden',
+    }}>
+      {useLiquidGlass && (
+        <GlassView
+          pointerEvents="none"
+          glassEffectStyle="regular"
+          isInteractive
+          colorScheme={isDark ? 'dark' : 'light'}
+          tintColor={glassTint}
+          style={StyleSheet.absoluteFill}
+        />
+      )}
+      <Ionicons name="search" size={16} color={dynamicStyles.subText} style={{ marginRight: 8 }} />
+      <TextInput 
+        style={{ flex: 1, color: dynamicStyles.text, fontSize: 14, paddingVertical: 0 }}
+        placeholder={t('search_song_placeholder', language)}
+        placeholderTextColor={dynamicStyles.subText}
+        value={value}
+        onChangeText={onChangeText}
+      />
+      {value.length > 0 && (
+        <TouchableOpacity onPress={() => onChangeText('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+          <Ionicons name="close-circle" size={17} color={dynamicStyles.subText} />
+        </TouchableOpacity>
+      )}
+    </View>
+  );
 
   return (
     <>
@@ -264,40 +403,38 @@ export const PlaylistEditModals: React.FC<PlaylistEditModalsProps> = ({
       </Modal>
 
       {/* 3. 新規プレイリストの楽曲選択モーダル */}
-      <Modal visible={selectSongsModalVisible} transparent animationType="none">
+      <Modal visible={selectSongsModalVisible} transparent animationType="fade" supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
         <View style={{ 
-          flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', alignItems: 'center',
+          flex: 1, justifyContent: 'center', alignItems: 'center',
           paddingHorizontal: 20, paddingTop: Math.max(insets?.top || 0, 20), paddingBottom: Math.max(insets?.bottom || 0, 20)
         }}>
+          {renderModalBackdropBlur()}
           <View style={{
             width: isLandscape ? Math.min(width * 0.9, 600) : '90%',
             maxHeight: isLandscape ? '85%' : '75%',
-            flexShrink: 1, backgroundColor: dynamicStyles.card, borderRadius: 24, padding: 22,
-            borderWidth: 1.5, borderColor: dynamicStyles.border, overflow: 'hidden'
+            flexShrink: 1,
+            backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card,
+            borderRadius: 24,
+            padding: 22,
+            borderWidth: useLiquidGlass ? StyleSheet.hairlineWidth : 1.5,
+            borderColor: useLiquidGlass ? glassBorderColor : dynamicStyles.border,
+            overflow: 'hidden',
+            shadowColor: '#000',
+            shadowOffset: { width: 0, height: 10 },
+            shadowOpacity: isDark ? 0.35 : 0.14,
+            shadowRadius: 20,
+            elevation: 12,
           }}>
+            {renderLiquidGlassCardBackground()}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <View style={{ flex: 1, marginRight: 10 }}>
                 <Text style={{ color: dynamicStyles.text, fontSize: 17, fontWeight: 'bold' }} numberOfLines={1}>{t('add_songs_title', language)}</Text>
                 <Text style={{ color: dynamicStyles.subText, fontSize: 12, marginTop: 2 }} numberOfLines={1}>{t('add_songs_desc', language).replace('{name}', newPlaylistName)}</Text>
               </View>
-              <TouchableOpacity onPress={onCloseSelectSongsModal} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-                <Ionicons name="close-circle" size={28} color={dynamicStyles.subText} />
-              </TouchableOpacity>
+              {renderLiquidCloseButton(onCloseSelectSongsModal)}
             </View>
 
-            <View style={{
-              flexDirection: 'row', alignItems: 'center', height: 38, borderRadius: 10, paddingHorizontal: 10,
-              backgroundColor: dynamicStyles.bg === '#000000' ? '#2c2c2e' : '#f2f2f7', borderWidth: 1, borderColor: dynamicStyles.border, marginBottom: 10
-            }}>
-              <Ionicons name="search" size={15} color={dynamicStyles.subText} style={{ marginRight: 6 }} />
-              <TextInput 
-                style={{ flex: 1, color: dynamicStyles.text, fontSize: 13 }}
-                placeholder={t('search_song_placeholder', language)}
-                placeholderTextColor={dynamicStyles.subText}
-                value={songSearchQuery}
-                onChangeText={setSongSearchQuery}
-              />
-            </View>
+            {renderLiquidSearchBox(songSearchQuery, setSongSearchQuery)}
 
             <FlatList
               data={filteredSongsForCreate}
@@ -307,13 +444,23 @@ export const PlaylistEditModals: React.FC<PlaylistEditModalsProps> = ({
               renderItem={({ item }) => {
                 const fname = item.musicFilename?.split(/[\\/]/).pop();
                 const isSelected = fname ? selectedSongFilenames.has(fname) : false;
+                const rowBg = useLiquidGlass
+                  ? (isSelected
+                      ? (isDark ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.86)')
+                      : (isDark ? 'rgba(255,255,255,0.09)' : 'rgba(255,255,255,0.60)'))
+                  : (isDark ? '#2c2c2e' : '#f2f2f7');
 
                 return (
                   <TouchableOpacity
                     style={{
-                      flexDirection: 'row', alignItems: 'center', padding: 10, borderRadius: 12,
-                      backgroundColor: dynamicStyles.bg === '#000000' ? '#2c2c2e' : '#f2f2f7',
-                      marginBottom: 8, borderWidth: 1, borderColor: isSelected ? themeColor : dynamicStyles.border
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      padding: 10,
+                      borderRadius: 12,
+                      backgroundColor: rowBg,
+                      marginBottom: 8,
+                      borderWidth: isSelected ? 1.5 : (useLiquidGlass ? StyleSheet.hairlineWidth : 1),
+                      borderColor: isSelected ? themeColor : (useLiquidGlass ? inputBorderColor : dynamicStyles.border),
                     }}
                     onPress={() => {
                       if (!fname) return;
@@ -337,53 +484,69 @@ export const PlaylistEditModals: React.FC<PlaylistEditModalsProps> = ({
               }}
             />
 
-            <TouchableOpacity 
-              style={{ height: 50, borderRadius: 25, backgroundColor: themeColor, justifyContent: 'center', alignItems: 'center', marginTop: 10 }}
-              onPress={onCreatePlaylistSave}
-            >
-              <Text style={{ color: '#fff', fontSize: 15, fontWeight: 'bold' }}>
-                {t('create_playlist_with_count', language).replace('{count}', String(selectedSongFilenames.size))}
-              </Text>
-            </TouchableOpacity>
+            {Platform.OS === 'ios' ? (
+              <SwiftUIHost style={{ width: '100%', height: 50, marginTop: 10 }} colorScheme={isDark ? 'dark' : 'light'}>
+                <SwiftUIButton
+                  label={t('create_playlist_with_count', language).replace('{count}', String(selectedSongFilenames.size))}
+                  onPress={onCreatePlaylistSave}
+                  modifiers={[
+                    buttonStyle(useLiquidGlass ? 'glass' : 'bordered'),
+                    buttonBorderShape('capsule'),
+                    controlSize('large'),
+                    foregroundStyle(swiftUIColor),
+                    frame({ maxWidth: Infinity, maxHeight: Infinity }),
+                  ]}
+                />
+              </SwiftUIHost>
+            ) : (
+              <GlassActionButton
+                isDark={isDark}
+                glassTintColor={themeColor}
+                style={{ height: 50, borderRadius: 25, backgroundColor: themeColor, justifyContent: 'center', alignItems: 'center', marginTop: 10 }}
+                onPress={onCreatePlaylistSave}
+              >
+                <Text style={{ color: '#fff', fontSize: 15, fontWeight: 'bold' }}>
+                  {t('create_playlist_with_count', language).replace('{count}', String(selectedSongFilenames.size))}
+                </Text>
+              </GlassActionButton>
+            )}
           </View>
         </View>
       </Modal>
 
       {/* 4. プレイリストの収録曲編集モーダル */}
-      <Modal visible={!!editSongsTargetPl} transparent animationType="none">
+      <Modal visible={!!editSongsTargetPl} transparent animationType="fade" supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
         <View style={{ 
-          flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', alignItems: 'center',
+          flex: 1, justifyContent: 'center', alignItems: 'center',
           paddingHorizontal: 20, paddingTop: Math.max(insets?.top || 0, 20), paddingBottom: Math.max(insets?.bottom || 0, 20)
         }}>
+          {renderModalBackdropBlur()}
           <View style={{
             width: isLandscape ? Math.min(width * 0.9, 600) : '90%',
             maxHeight: isLandscape ? '85%' : '75%',
-            flexShrink: 1, backgroundColor: dynamicStyles.card, borderRadius: 24, padding: 22,
-            borderWidth: 1.5, borderColor: dynamicStyles.border, overflow: 'hidden'
+            flexShrink: 1,
+            backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card,
+            borderRadius: 24,
+            padding: 22,
+            borderWidth: useLiquidGlass ? StyleSheet.hairlineWidth : 1.5,
+            borderColor: useLiquidGlass ? glassBorderColor : dynamicStyles.border,
+            overflow: 'hidden',
+            shadowColor: '#000',
+            shadowOffset: { width: 0, height: 10 },
+            shadowOpacity: isDark ? 0.35 : 0.14,
+            shadowRadius: 20,
+            elevation: 12,
           }}>
+            {renderLiquidGlassCardBackground()}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <View style={{ flex: 1, marginRight: 10 }}>
                 <Text style={{ color: dynamicStyles.text, fontSize: 17, fontWeight: 'bold' }} numberOfLines={1}>{t('edit_playlist_songs_title', language)}</Text>
                 <Text style={{ color: dynamicStyles.subText, fontSize: 12, marginTop: 2 }} numberOfLines={1}>{t('edit_playlist_songs_desc', language).replace('{name}', editSongsTargetPl?.playlistName)}</Text>
               </View>
-              <TouchableOpacity onPress={onCloseEditSongsModal} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-                <Ionicons name="close-circle" size={28} color={dynamicStyles.subText} />
-              </TouchableOpacity>
+              {renderLiquidCloseButton(onCloseEditSongsModal)}
             </View>
 
-            <View style={{
-              flexDirection: 'row', alignItems: 'center', height: 38, borderRadius: 10, paddingHorizontal: 10,
-              backgroundColor: dynamicStyles.bg === '#000000' ? '#2c2c2e' : '#f2f2f7', borderWidth: 1, borderColor: dynamicStyles.border, marginBottom: 10
-            }}>
-              <Ionicons name="search" size={15} color={dynamicStyles.subText} style={{ marginRight: 6 }} />
-              <TextInput 
-                style={{ flex: 1, color: dynamicStyles.text, fontSize: 13 }}
-                placeholder={t('search_song_placeholder', language)}
-                placeholderTextColor={dynamicStyles.subText}
-                value={editSongsSearchQuery}
-                onChangeText={setEditSongsSearchQuery}
-              />
-            </View>
+            {renderLiquidSearchBox(editSongsSearchQuery, setEditSongsSearchQuery)}
 
             <FlatList
               data={filteredSongsForEdit}
@@ -393,13 +556,23 @@ export const PlaylistEditModals: React.FC<PlaylistEditModalsProps> = ({
               renderItem={({ item }) => {
                 const fname = item.musicFilename?.split(/[\\/]/).pop();
                 const isSelected = fname ? editSongsSelectedFilenames.has(fname) : false;
+                const rowBg = useLiquidGlass
+                  ? (isSelected
+                      ? (isDark ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.86)')
+                      : (isDark ? 'rgba(255,255,255,0.09)' : 'rgba(255,255,255,0.60)'))
+                  : (isDark ? '#2c2c2e' : '#f2f2f7');
 
                 return (
                   <TouchableOpacity
                     style={{
-                      flexDirection: 'row', alignItems: 'center', padding: 10, borderRadius: 12,
-                      backgroundColor: dynamicStyles.bg === '#000000' ? '#2c2c2e' : '#f2f2f7',
-                      marginBottom: 8, borderWidth: 1, borderColor: isSelected ? themeColor : dynamicStyles.border
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      padding: 10,
+                      borderRadius: 12,
+                      backgroundColor: rowBg,
+                      marginBottom: 8,
+                      borderWidth: isSelected ? 1.5 : (useLiquidGlass ? StyleSheet.hairlineWidth : 1),
+                      borderColor: isSelected ? themeColor : (useLiquidGlass ? inputBorderColor : dynamicStyles.border),
                     }}
                     onPress={() => {
                       if (!fname) return;
@@ -423,19 +596,37 @@ export const PlaylistEditModals: React.FC<PlaylistEditModalsProps> = ({
               }}
             />
 
-            <TouchableOpacity 
-              style={{ height: 50, borderRadius: 25, backgroundColor: themeColor, justifyContent: 'center', alignItems: 'center', marginTop: 10 }}
-              onPress={onSaveEditPlaylistSongs}
-            >
-              <Text style={{ color: '#fff', fontSize: 15, fontWeight: 'bold' }}>
-                {t('save_changes_with_count', language).replace('{count}', String(editSongsSelectedFilenames.size))}
-              </Text>
-            </TouchableOpacity>
+            {Platform.OS === 'ios' ? (
+              <SwiftUIHost style={{ width: '100%', height: 50, marginTop: 10 }} colorScheme={isDark ? 'dark' : 'light'}>
+                <SwiftUIButton
+                  label={t('save_changes_with_count', language).replace('{count}', String(editSongsSelectedFilenames.size))}
+                  onPress={onSaveEditPlaylistSongs}
+                  modifiers={[
+                    buttonStyle(useLiquidGlass ? 'glass' : 'bordered'),
+                    buttonBorderShape('capsule'),
+                    controlSize('large'),
+                    foregroundStyle(swiftUIColor),
+                    frame({ maxWidth: Infinity, maxHeight: Infinity }),
+                  ]}
+                />
+              </SwiftUIHost>
+            ) : (
+              <GlassActionButton
+                isDark={isDark}
+                glassTintColor={themeColor}
+                style={{ height: 50, borderRadius: 25, backgroundColor: themeColor, justifyContent: 'center', alignItems: 'center', marginTop: 10 }}
+                onPress={onSaveEditPlaylistSongs}
+              >
+                <Text style={{ color: '#fff', fontSize: 15, fontWeight: 'bold' }}>
+                  {t('save_changes_with_count', language).replace('{count}', String(editSongsSelectedFilenames.size))}
+                </Text>
+              </GlassActionButton>
+            )}
           </View>
         </View>
       </Modal>
 
-      {/* 5. プレイリスト名 変更モーダル */}
+      {/* 5. プレイリスト名 変更モーダル（Android / フォールバック用） */}
       <Modal visible={!!renameTarget} transparent animationType="none">
         <KeyboardAvoidingView 
           style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 20 }}

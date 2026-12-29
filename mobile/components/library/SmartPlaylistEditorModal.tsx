@@ -4,6 +4,7 @@ import {
   TouchableWithoutFeedback, StyleSheet, useWindowDimensions, KeyboardAvoidingView, Platform 
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import {
   Button as SwiftUIButton,
@@ -62,6 +63,13 @@ export const SmartPlaylistEditorModal = ({
   const swiftUIColor = toSwiftUIColor(themeColor);
   const swiftUITextColor = toSwiftUIColor(dynamicStyles.text || '#ffffff');
   const swiftUISubColor = toSwiftUIColor(dynamicStyles.subText || '#8e8e93');
+
+  const glassTint = isDark ? 'rgba(28, 28, 32, 0.58)' : 'rgba(255, 255, 255, 0.64)';
+  const glassReadabilityOverlay = isDark ? 'rgba(22, 22, 26, 0.24)' : 'rgba(255, 255, 255, 0.30)';
+  const glassBorderColor = isDark ? 'rgba(255, 255, 255, 0.20)' : 'rgba(255, 255, 255, 0.78)';
+  const backdropOverlayColor = isDark ? 'rgba(0, 0, 0, 0.42)' : 'rgba(0, 0, 0, 0.16)';
+  const controlBg = isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(255, 255, 255, 0.62)';
+  const controlBorderColor = isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.10)';
 
   const [playlistName, setPlaylistName] = useState('');
   const [rootGroup, setRootGroup] = useState<any>(createDefaultGroup());
@@ -272,9 +280,9 @@ export const SmartPlaylistEditorModal = ({
         style={[
           s.selectBtn,
           {
-            borderColor: dynamicStyles.border,
-            borderWidth: useLiquidGlass ? 0 : 1,
-            backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.bg,
+            borderColor: useLiquidGlass ? controlBorderColor : dynamicStyles.border,
+            borderWidth: useLiquidGlass ? StyleSheet.hairlineWidth : 1,
+            backgroundColor: useLiquidGlass ? controlBg : dynamicStyles.bg,
             minWidth,
             overflow: 'hidden',
           },
@@ -286,6 +294,7 @@ export const SmartPlaylistEditorModal = ({
             glassEffectStyle="regular"
             isInteractive
             colorScheme={isDark ? 'dark' : 'light'}
+            tintColor={glassTint}
             style={StyleSheet.absoluteFill}
           />
         )}
@@ -338,22 +347,15 @@ export const SmartPlaylistEditorModal = ({
         style={[
           s.filterRow,
           {
-            borderColor: dynamicStyles.border,
-            borderWidth: useLiquidGlass ? 0 : 1,
-            backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card,
+            borderColor: useLiquidGlass ? controlBorderColor : dynamicStyles.border,
+            borderWidth: useLiquidGlass ? StyleSheet.hairlineWidth : 1,
+            backgroundColor: useLiquidGlass
+              ? (isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.56)')
+              : dynamicStyles.card,
             overflow: 'hidden',
           },
         ]}
       >
-        {useLiquidGlass && (
-          <GlassView
-            pointerEvents="none"
-            glassEffectStyle="regular"
-            colorScheme={isDark ? 'dark' : 'light'}
-            style={StyleSheet.absoluteFill}
-          />
-        )}
-
         {renderNativeSelectButton(
           tagObj.key,
           tagObj.label,
@@ -375,9 +377,9 @@ export const SmartPlaylistEditorModal = ({
                   style={[
                     s.textInputSmall,
                     {
-                      borderColor: dynamicStyles.border,
-                      borderWidth: useLiquidGlass ? 0 : 1,
-                      backgroundColor: useLiquidGlass ? 'transparent' : inputBg,
+                      borderColor: useLiquidGlass ? controlBorderColor : dynamicStyles.border,
+                      borderWidth: useLiquidGlass ? StyleSheet.hairlineWidth : 1,
+                      backgroundColor: useLiquidGlass ? controlBg : inputBg,
                       justifyContent: 'center',
                       overflow: 'hidden',
                     },
@@ -403,6 +405,7 @@ export const SmartPlaylistEditorModal = ({
                       glassEffectStyle="regular"
                       isInteractive
                       colorScheme={isDark ? 'dark' : 'light'}
+                      tintColor={glassTint}
                       style={StyleSheet.absoluteFill}
                     />
                   )}
@@ -422,9 +425,9 @@ export const SmartPlaylistEditorModal = ({
                   style={[
                     s.textInputSmall,
                     {
-                      borderColor: dynamicStyles.border,
-                      borderWidth: useLiquidGlass ? 0 : 1,
-                      backgroundColor: useLiquidGlass ? 'transparent' : inputBg,
+                      borderColor: useLiquidGlass ? controlBorderColor : dynamicStyles.border,
+                      borderWidth: useLiquidGlass ? StyleSheet.hairlineWidth : 1,
+                      backgroundColor: useLiquidGlass ? controlBg : inputBg,
                       justifyContent: 'center',
                       overflow: 'hidden',
                     },
@@ -450,6 +453,7 @@ export const SmartPlaylistEditorModal = ({
                       glassEffectStyle="regular"
                       isInteractive
                       colorScheme={isDark ? 'dark' : 'light'}
+                      tintColor={glassTint}
                       style={StyleSheet.absoluteFill}
                     />
                   )}
@@ -506,9 +510,9 @@ export const SmartPlaylistEditorModal = ({
             style={[
               s.textInput,
               {
-                borderColor: dynamicStyles.border,
-                borderWidth: useLiquidGlass ? 0 : 1,
-                backgroundColor: useLiquidGlass ? 'transparent' : inputBg,
+                borderColor: useLiquidGlass ? controlBorderColor : dynamicStyles.border,
+                borderWidth: useLiquidGlass ? StyleSheet.hairlineWidth : 1,
+                backgroundColor: useLiquidGlass ? controlBg : inputBg,
                 justifyContent: 'center',
                 overflow: 'hidden',
               },
@@ -530,6 +534,7 @@ export const SmartPlaylistEditorModal = ({
                 glassEffectStyle="regular"
                 isInteractive
                 colorScheme={isDark ? 'dark' : 'light'}
+                tintColor={glassTint}
                 style={StyleSheet.absoluteFill}
               />
             )}
@@ -597,7 +602,7 @@ export const SmartPlaylistEditorModal = ({
           s.groupBox,
           {
             borderColor: isRoot ? themeColor : dynamicStyles.border,
-            backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)',
+            backgroundColor: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)',
           },
         ]}
       >
@@ -638,7 +643,13 @@ export const SmartPlaylistEditorModal = ({
 
   return (
     <Modal visible={visible} transparent animationType="fade" supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
-      <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 15, paddingTop: Math.max(insets?.top || 0, 20), paddingBottom: Math.max(insets?.bottom || 0, 20) }}>
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 15, paddingTop: Math.max(insets?.top || 0, 20), paddingBottom: Math.max(insets?.bottom || 0, 20) }}>
+        <BlurView
+          pointerEvents="none"
+          intensity={Platform.OS === 'ios' ? 30 : 45}
+          tint={isDark ? 'dark' : 'light'}
+          style={[StyleSheet.absoluteFill, { backgroundColor: backdropOverlayColor }]}
+        />
         <KeyboardAvoidingView 
           style={{ width: isLandscape ? Math.min(width * 0.95, 760) : '100%', maxHeight: '90%', flexShrink: 1 }}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -648,18 +659,30 @@ export const SmartPlaylistEditorModal = ({
               s.modalCard,
               {
                 backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card,
-                borderColor: dynamicStyles.border,
-                borderWidth: useLiquidGlass ? 0 : 1.5,
+                borderColor: useLiquidGlass ? glassBorderColor : dynamicStyles.border,
+                borderWidth: useLiquidGlass ? StyleSheet.hairlineWidth : 1.5,
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 10 },
+                shadowOpacity: isDark ? 0.35 : 0.14,
+                shadowRadius: 20,
+                elevation: 12,
               },
             ]}
           >
             {useLiquidGlass && (
-              <GlassView
-                pointerEvents="none"
-                glassEffectStyle="regular"
-                colorScheme={isDark ? 'dark' : 'light'}
-                style={StyleSheet.absoluteFill}
-              />
+              <>
+                <GlassView
+                  pointerEvents="none"
+                  glassEffectStyle="regular"
+                  colorScheme={isDark ? 'dark' : 'light'}
+                  tintColor={glassTint}
+                  style={StyleSheet.absoluteFill}
+                />
+                <View
+                  pointerEvents="none"
+                  style={[StyleSheet.absoluteFill, { backgroundColor: glassReadabilityOverlay }]}
+                />
+              </>
             )}
 
             <View style={s.modalHeader}>
@@ -720,9 +743,9 @@ export const SmartPlaylistEditorModal = ({
                     style={[
                       s.nameInput,
                       {
-                        borderColor: dynamicStyles.border,
-                        borderWidth: useLiquidGlass ? 0 : 1,
-                        backgroundColor: useLiquidGlass ? 'transparent' : (isDark ? '#2c2c2e' : '#f2f2f7'),
+                        borderColor: useLiquidGlass ? controlBorderColor : dynamicStyles.border,
+                        borderWidth: useLiquidGlass ? StyleSheet.hairlineWidth : 1,
+                        backgroundColor: useLiquidGlass ? controlBg : (isDark ? '#2c2c2e' : '#f2f2f7'),
                         justifyContent: 'center',
                         overflow: 'hidden',
                       },
@@ -744,6 +767,7 @@ export const SmartPlaylistEditorModal = ({
                         glassEffectStyle="regular"
                         isInteractive
                         colorScheme={isDark ? 'dark' : 'light'}
+                        tintColor={glassTint}
                         style={StyleSheet.absoluteFill}
                       />
                     )}

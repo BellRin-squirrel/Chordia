@@ -13,6 +13,7 @@ import { LiquidGlassMenuCard, LiquidGlassMenuItem } from '../LiquidGlassMenuCard
 interface PlaylistRowActionModalProps {
   target: any;
   isPinned?: boolean;
+  onSelectSongs?: (target: any) => void;
   onTogglePin?: (target: any) => void;
   originLayout: { x: number; y: number; width: number; height: number } | null;
   morphProgress: Animated.Value;
@@ -40,6 +41,7 @@ interface PlaylistRowActionModalProps {
 export const PlaylistRowActionModal: React.FC<PlaylistRowActionModalProps> = ({
   target,
   isPinned = false,
+  onSelectSongs,
   onTogglePin,
   originLayout,
   morphProgress,
@@ -121,8 +123,21 @@ export const PlaylistRowActionModal: React.FC<PlaylistRowActionModalProps> = ({
     });
   };
 
+  const selectSongsMenuItem: LiquidGlassMenuItem[] = onSelectSongs
+    ? [
+        {
+          key: 'select_songs',
+          label: t('select_songs', language),
+          sfSymbol: 'checkmark.circle',
+          ionicon: 'checkmark-circle-outline',
+          onPress: () => onClose(() => onSelectSongs(target)),
+        },
+      ]
+    : [];
+
   const menuItems: LiquidGlassMenuItem[] = target.isAll
     ? [
+        ...selectSongsMenuItem,
         {
           key: 'cover',
           label: t('change_cover_image', language),
@@ -139,6 +154,7 @@ export const PlaylistRowActionModal: React.FC<PlaylistRowActionModalProps> = ({
         },
       ]
     : [
+        ...selectSongsMenuItem,
         ...(onTogglePin
           ? [
               {

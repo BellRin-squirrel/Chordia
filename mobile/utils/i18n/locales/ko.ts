@@ -567,4 +567,9 @@ export const ko: Record<string, string> = {
   song_info_saved_alert: '곡 정보를 저장했습니다.',
   pin_added_alert: '"{name}"을(를) 고정했습니다.',
   pin_removed_alert: '"{name}" 고정을 해제했습니다.',
+
+  select_songs: '곡 선택',
+  delete_selected_from_playlist_desc: '"{playlist}"에서 선택한 {count}곡을 삭제하시겠습니까?\n(기기의 음악 파일은 삭제되지 않습니다)',
+  delete_selected_from_smart_pl_desc: '"{playlist}"은(는) 스마트 재생목록입니다.\n선택한 {count}곡을 삭제하면 일반 재생목록으로 변환됩니다.\n(기기의 음악 파일은 삭제되지 않습니다)\n계속하시겠습니까?',
+  delete_selected_songs_permanently_desc: '선택한 {count}곡을 보관함 및 기기에서 완전히 삭제하시겠습니까?\n(이 작업은 취소할 수 없습니다)',
 };

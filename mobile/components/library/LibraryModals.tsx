@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { 
   View, Text, FlatList, TouchableOpacity, Animated, Image, 
   Modal, TouchableWithoutFeedback, ScrollView, KeyboardAvoidingView, Platform, StyleSheet 
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { BlurView } from 'expo-blur';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import {
   Button as SwiftUIButton,
@@ -13,6 +14,7 @@ import {
   buttonBorderShape,
   buttonStyle,
   controlSize,
+  disabled,
   foregroundStyle,
   frame,
   labelStyle,
@@ -52,11 +54,47 @@ export const LibraryModals = ({
   showPlaylistTypeIcon, localLibrary, AnimatedCancelButton, language = 'ja'
 }: any) => {
 
-  const [confirmingSmartConvert, setConfirmingSmartConvert] = useState(false);
   const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
   const swiftUIColor = toSwiftUIColor(themeColor);
   const swiftUISubColor = toSwiftUIColor(dynamicStyles.subText || '#8e8e93');
   const inputBgColor = dynamicStyles.bg === '#000000' ? '#2c2c2e' : '#f2f2f7';
+
+  const glassTint = isDark ? 'rgba(28, 28, 32, 0.58)' : 'rgba(255, 255, 255, 0.64)';
+  const glassReadabilityOverlay = isDark ? 'rgba(22, 22, 26, 0.24)' : 'rgba(255, 255, 255, 0.30)';
+  const glassBorderColor = isDark ? 'rgba(255, 255, 255, 0.20)' : 'rgba(255, 255, 255, 0.78)';
+  const backdropOverlayColor = isDark ? 'rgba(0, 0, 0, 0.42)' : 'rgba(0, 0, 0, 0.16)';
+  const inputBorderColor = isDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.10)';
+
+  const addToPlaylistSongs = Array.isArray(addToPlaylistSong)
+    ? addToPlaylistSong
+    : (addToPlaylistSong ? [addToPlaylistSong] : []);
+  const isAddModalVisible = addToPlaylistSongs.length > 0;
+
+  const renderModalBackdropBlur = () => (
+    <BlurView
+      pointerEvents="none"
+      intensity={Platform.OS === 'ios' ? 30 : 45}
+      tint={isDark ? 'dark' : 'light'}
+      style={[StyleSheet.absoluteFill, { backgroundColor: backdropOverlayColor }]}
+    />
+  );
+
+  const renderLiquidGlassCardBackground = () =>
+    useLiquidGlass ? (
+      <>
+        <GlassView
+          pointerEvents="none"
+          glassEffectStyle="regular"
+          colorScheme={isDark ? 'dark' : 'light'}
+          tintColor={glassTint}
+          style={StyleSheet.absoluteFill}
+        />
+        <View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { backgroundColor: glassReadabilityOverlay }]}
+        />
+      </>
+    ) : null;
 
   const renderLiquidCloseButton = (onPress: () => void) => {
     if (Platform.OS === 'ios') {
@@ -96,28 +134,11 @@ export const LibraryModals = ({
     );
   };
 
-  const handlePressAddBtn = () => {
-    if (selectedPlaylistsForAdd.size === 0 || !addToPlaylistSong) return;
-    const targetPlaylists = availablePlaylistsForSong.filter((pl: any) => selectedPlaylistsForAdd.has(pl.id));
-    const hasSmart = targetPlaylists.some((pl: any) => pl.type === 'smart');
-
-    if (hasSmart) {
-      setConfirmingSmartConvert(true);
-    } else {
-      handleAddSongToPlaylists();
-    }
-  };
-
-  const onConfirmConvertAndAdd = () => {
-    setConfirmingSmartConvert(false);
-    handleAddSongToPlaylists();
-  };
-
   const editInputContainerStyle = {
     height: 46,
     borderRadius: 14,
-    borderWidth: useLiquidGlass ? 0 : 1,
-    borderColor: dynamicStyles.border,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: useLiquidGlass ? inputBorderColor : dynamicStyles.border,
     overflow: 'hidden' as const,
   };
 
@@ -143,7 +164,7 @@ export const LibraryModals = ({
                     </View>
                   </View>
 
-                  <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12, borderBottomWidth: 1, borderBottomColor: dynamicStyles.border }} onPress={() => { const target = actionSheetSong; closeActionSheet(() => setAddToPlaylistSong(target)); }} activeOpacity={0.6}>
+                  <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12, borderBottomWidth: 1, borderBottomColor: dynamicStyles.border }} onPress={() => { const target = actionSheetSong; closeActionSheet(() => setAddToPlaylistSong([target])); }} activeOpacity={0.6}>
                     <Ionicons name="add-circle-outline" size={22} color={themeColor} />
                     <Text style={{ color: dynamicStyles.text, fontSize: 16, fontWeight: '600' }}>{t('add_to_playlist', language)}</Text>
                   </TouchableOpacity>
@@ -179,11 +200,12 @@ export const LibraryModals = ({
       </Modal>
 
       {/* 2. タグ情報ポップアップ */}
-      <Modal visible={!!songInfoModalTarget} transparent animationType="none" supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
+      <Modal visible={!!songInfoModalTarget} transparent animationType="fade" supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
         <View style={{ 
-          flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', alignItems: 'center', 
+          flex: 1, justifyContent: 'center', alignItems: 'center', 
           paddingHorizontal: 20, paddingTop: Math.max(insets?.top || 0, 20), paddingBottom: Math.max(insets?.bottom || 0, 20) 
         }}>
+          {renderModalBackdropBlur()}
           <View style={{
             width: '100%',
             maxWidth: 440,
@@ -192,18 +214,16 @@ export const LibraryModals = ({
             backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card,
             borderRadius: 24,
             padding: 22,
-            borderWidth: useLiquidGlass ? 0 : 1.5,
-            borderColor: dynamicStyles.border,
+            borderWidth: useLiquidGlass ? StyleSheet.hairlineWidth : 1.5,
+            borderColor: useLiquidGlass ? glassBorderColor : dynamicStyles.border,
             overflow: 'hidden',
+            shadowColor: '#000',
+            shadowOffset: { width: 0, height: 10 },
+            shadowOpacity: isDark ? 0.35 : 0.14,
+            shadowRadius: 20,
+            elevation: 12,
           }}>
-            {useLiquidGlass && (
-              <GlassView
-                pointerEvents="none"
-                glassEffectStyle="regular"
-                colorScheme={isDark ? 'dark' : 'light'}
-                style={StyleSheet.absoluteFill}
-              />
-            )}
+            {renderLiquidGlassCardBackground()}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Ionicons name="information-circle" size={22} color={themeColor} />
@@ -219,7 +239,16 @@ export const LibraryModals = ({
                 <Text style={{ color: dynamicStyles.subText, fontSize: 13, marginTop: 2, textAlign: 'center' }}>{songInfoModalTarget?.artist || 'Unknown'}</Text>
               </View>
 
-              <View style={{ gap: 10, backgroundColor: isDark ? 'rgba(44,44,46,0.7)' : 'rgba(242,242,247,0.85)', padding: 14, borderRadius: 16 }}>
+              <View style={{
+                gap: 10,
+                backgroundColor: useLiquidGlass
+                  ? (isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.56)')
+                  : (isDark ? '#2c2c2e' : '#f2f2f7'),
+                padding: 14,
+                borderRadius: 16,
+                borderWidth: useLiquidGlass ? StyleSheet.hairlineWidth : 0,
+                borderColor: inputBorderColor,
+              }}>
                 {[
                   { l: t('album', language), v: songInfoModalTarget?.album },
                   { l: t('album_artist', language), v: songInfoModalTarget?.album_artist || songInfoModalTarget?.albumArtist },
@@ -249,11 +278,12 @@ export const LibraryModals = ({
       </Modal>
 
       {/* 3. プレイリスト一括選択モーダル */}
-      <Modal visible={!!addToPlaylistSong} transparent animationType="none" supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
+      <Modal visible={isAddModalVisible} transparent animationType="fade" supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
         <View style={{ 
-          flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', alignItems: 'center',
+          flex: 1, justifyContent: 'center', alignItems: 'center',
           paddingHorizontal: 20, paddingTop: Math.max(insets?.top || 0, 20), paddingBottom: Math.max(insets?.bottom || 0, 20)
         }}>
+          {renderModalBackdropBlur()}
           <View style={{
             width: isLandscape ? Math.min(width * 0.9, 600) : '90%',
             maxHeight: isLandscape ? '85%' : '70%',
@@ -261,142 +291,146 @@ export const LibraryModals = ({
             backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card,
             borderRadius: 24,
             padding: 22,
-            borderWidth: useLiquidGlass ? 0 : 1.5,
-            borderColor: dynamicStyles.border,
-            overflow: 'hidden'
+            borderWidth: useLiquidGlass ? StyleSheet.hairlineWidth : 1.5,
+            borderColor: useLiquidGlass ? glassBorderColor : dynamicStyles.border,
+            overflow: 'hidden',
+            shadowColor: '#000',
+            shadowOffset: { width: 0, height: 10 },
+            shadowOpacity: isDark ? 0.35 : 0.14,
+            shadowRadius: 20,
+            elevation: 12,
           }}>
-            {useLiquidGlass && (
-              <GlassView
-                pointerEvents="none"
-                glassEffectStyle="regular"
-                colorScheme={isDark ? 'dark' : 'light'}
-                style={StyleSheet.absoluteFill}
-              />
-            )}
-            {confirmingSmartConvert ? (
-              <View style={{ paddingVertical: 10, alignItems: 'center' }}>
-                <Ionicons name="warning-outline" size={50} color="#f59e0b" style={{ marginBottom: 12 }} />
-                <Text style={{ color: dynamicStyles.text, fontSize: 17, fontWeight: 'bold', marginBottom: 10, textAlign: 'center' }}>
-                  {t('smart_convert_confirm_title', language)}
+            {renderLiquidGlassCardBackground()}
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <View style={{ flex: 1, marginRight: 10 }}>
+                <Text style={{ color: dynamicStyles.text, fontSize: 17, fontWeight: 'bold' }} numberOfLines={1}>{t('add_to_playlist', language)}</Text>
+                <Text style={{ color: dynamicStyles.subText, fontSize: 12, marginTop: 3 }} numberOfLines={1}>
+                  {addToPlaylistSongs.length > 1
+                    ? t('add_to_playlist_desc_multi', language).replace('{count}', String(addToPlaylistSongs.length))
+                    : `「${addToPlaylistSongs[0]?.title || 'Track'}」${t('add_to_playlist_desc_single', language)}`}
                 </Text>
-                <Text style={{ color: dynamicStyles.subText, fontSize: 13, lineHeight: 20, textAlign: 'center', marginBottom: 20 }}>
-                  {t('smart_convert_confirm_desc', language)}
-                </Text>
-
-                <View style={{ flexDirection: 'row', gap: 10, width: '100%' }}>
-                  <GlassActionButton
-                    isDark={isDark}
-                    style={{ flex: 1, height: 48, borderRadius: 24, backgroundColor: isDark ? '#2c2c2e' : '#e5e7eb', justifyContent: 'center', alignItems: 'center' }}
-                    onPress={() => setConfirmingSmartConvert(false)}
-                  >
-                    <Text style={{ color: dynamicStyles.text, fontWeight: 'bold', fontSize: 14 }}>{t('back', language)}</Text>
-                  </GlassActionButton>
-                  <GlassActionButton
-                    isDark={isDark}
-                    glassTintColor="#ef4444"
-                    style={{ flex: 1.3, height: 48, borderRadius: 24, backgroundColor: '#ef4444', justifyContent: 'center', alignItems: 'center' }}
-                    onPress={onConfirmConvertAndAdd}
-                  >
-                    <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 14 }}>{t('convert_and_add', language)}</Text>
-                  </GlassActionButton>
-                </View>
               </View>
-            ) : (
-              <>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-                  <View style={{ flex: 1, marginRight: 10 }}>
-                    <Text style={{ color: dynamicStyles.text, fontSize: 17, fontWeight: 'bold' }} numberOfLines={1}>{t('add_to_playlist', language)}</Text>
-                    <Text style={{ color: dynamicStyles.subText, fontSize: 12, marginTop: 3 }} numberOfLines={1}>
-                      {`「${addToPlaylistSong?.title || 'Track'}」${t('add_to_playlist_desc_single', language)}`}
-                    </Text>
-                  </View>
-                  {renderLiquidCloseButton(() => { setConfirmingSmartConvert(false); closeAddToPlaylistModal(); })}
-                </View>
+              {renderLiquidCloseButton(closeAddToPlaylistModal)}
+            </View>
 
-                <FlatList
-                  data={availablePlaylistsForSong}
-                  keyExtractor={(item) => item.id}
-                  style={{ marginVertical: 8, flexShrink: 1 }}
-                  contentContainerStyle={{ paddingVertical: 8, paddingBottom: 15 }}
-                  ListEmptyComponent={
-                    <View style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: 40 }}>
-                      <Ionicons name="information-circle-outline" size={48} color={dynamicStyles.subText} />
-                      <Text style={{ color: dynamicStyles.subText, marginTop: 12, fontSize: 14, fontWeight: 'bold', textAlign: 'center', lineHeight: 20 }}>
-                        {t('no_available_playlists', language)}
+            <FlatList
+              data={availablePlaylistsForSong}
+              keyExtractor={(item) => item.id}
+              style={{ marginVertical: 8, flexShrink: 1 }}
+              contentContainerStyle={{ paddingVertical: 8, paddingBottom: 15 }}
+              ListEmptyComponent={
+                <View style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: 40 }}>
+                  <Ionicons name="information-circle-outline" size={48} color={dynamicStyles.subText} />
+                  <Text style={{ color: dynamicStyles.subText, marginTop: 12, fontSize: 14, fontWeight: 'bold', textAlign: 'center', lineHeight: 20 }}>
+                    {t('no_available_playlists', language)}
+                  </Text>
+                </View>
+              }
+              renderItem={({ item }) => {
+                const isSmart = item.type === 'smart';
+                const artSource = getPlaylistFirstArt(item, localLibrary);
+                const count = getPlaylistSongs(item, localLibrary).length;
+                const isSelected = selectedPlaylistsForAdd.has(item.id);
+
+                const rowBg = useLiquidGlass
+                  ? (isSelected
+                      ? (isDark ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.86)')
+                      : (isDark ? 'rgba(255,255,255,0.09)' : 'rgba(255,255,255,0.60)'))
+                  : (isDark ? '#2c2c2e' : '#f2f2f7');
+
+                return (
+                  <TouchableOpacity
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      padding: 12,
+                      borderRadius: 14,
+                      backgroundColor: rowBg,
+                      marginBottom: 10,
+                      borderWidth: isSelected ? 1.5 : (useLiquidGlass ? StyleSheet.hairlineWidth : 1),
+                      borderColor: isSelected ? themeColor : (useLiquidGlass ? inputBorderColor : dynamicStyles.border),
+                    }}
+                    onPress={() => {
+                      const next = new Set(selectedPlaylistsForAdd);
+                      if (next.has(item.id)) next.delete(item.id);
+                      else next.add(item.id);
+                      setSelectedPlaylistsForAdd(next);
+                    }}
+                    activeOpacity={0.6}
+                  >
+                    <View style={{ marginRight: 12 }}>
+                      <Ionicons name={isSelected ? "checkbox" : "square-outline"} size={22} color={isSelected ? themeColor : dynamicStyles.subText} />
+                    </View>
+                    <Image source={artSource?.uri ? { uri: artSource.uri } : DEFAULT_ICON} style={{ width: 46, height: 46, borderRadius: 8, marginRight: 12 }} />
+                    <View style={{ flex: 1, minWidth: 0, marginRight: 10 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                        {showPlaylistTypeIcon && (
+                          <Ionicons name={isSmart ? "flash" : "musical-notes"} size={14} color={themeColor} style={{ marginRight: 5 }} />
+                        )}
+                        <Text style={{ color: dynamicStyles.text, fontSize: 15, fontWeight: 'bold', flex: 1 }} numberOfLines={1}>{item.playlistName}</Text>
+                      </View>
+                      <Text style={{ color: dynamicStyles.subText, fontSize: 12, marginTop: 3 }}>
+                        {count} {t('songs_count', language)} {isSmart ? `• ${t('smart_playlist_label', language)}` : ''}
                       </Text>
                     </View>
-                  }
-                  renderItem={({ item }) => {
-                    const isSmart = item.type === 'smart';
-                    const artSource = getPlaylistFirstArt(item, localLibrary);
-                    const count = getPlaylistSongs(item, localLibrary).length;
-                    const isSelected = selectedPlaylistsForAdd.has(item.id);
+                  </TouchableOpacity>
+                );
+              }}
+            />
 
-                    return (
-                      <TouchableOpacity
-                        style={{
-                          flexDirection: 'row', alignItems: 'center', padding: 12, borderRadius: 14,
-                          backgroundColor: isDark ? 'rgba(44,44,46,0.72)' : 'rgba(242,242,247,0.88)',
-                          marginBottom: 10, borderWidth: 1, borderColor: isSelected ? themeColor : dynamicStyles.border
-                        }}
-                        onPress={() => {
-                          const next = new Set(selectedPlaylistsForAdd);
-                          if (next.has(item.id)) next.delete(item.id);
-                          else next.add(item.id);
-                          setSelectedPlaylistsForAdd(next);
-                        }}
-                        activeOpacity={0.6}
-                      >
-                        <View style={{ marginRight: 12 }}>
-                          <Ionicons name={isSelected ? "checkbox" : "square-outline"} size={22} color={isSelected ? themeColor : dynamicStyles.subText} />
-                        </View>
-                        <Image source={artSource?.uri ? { uri: artSource.uri } : DEFAULT_ICON} style={{ width: 46, height: 46, borderRadius: 8, marginRight: 12 }} />
-                        <View style={{ flex: 1, minWidth: 0, marginRight: 10 }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                            {showPlaylistTypeIcon && (
-                              <Ionicons name={isSmart ? "flash" : "musical-notes"} size={14} color={themeColor} style={{ marginRight: 5 }} />
-                            )}
-                            <Text style={{ color: dynamicStyles.text, fontSize: 15, fontWeight: 'bold', flex: 1 }} numberOfLines={1}>{item.playlistName}</Text>
-                          </View>
-                          <Text style={{ color: dynamicStyles.subText, fontSize: 12, marginTop: 3 }}>
-                            {count} {t('songs_count', language)} {isSmart ? `• ${t('smart_playlist_label', language)}` : ''}
-                          </Text>
-                        </View>
-                      </TouchableOpacity>
-                    );
-                  }}
+            {Platform.OS === 'ios' ? (
+              <SwiftUIHost
+                style={{ width: '100%', height: 50, marginTop: 10 }}
+                colorScheme={isDark ? 'dark' : 'light'}
+              >
+                <SwiftUIButton
+                  label={selectedPlaylistsForAdd.size > 0 ? `${selectedPlaylistsForAdd.size} ${t('add_selected_count', language)}` : t('select_playlist_btn', language)}
+                  onPress={handleAddSongToPlaylists}
+                  modifiers={[
+                    buttonStyle(useLiquidGlass ? 'glass' : 'bordered'),
+                    buttonBorderShape('capsule'),
+                    controlSize('large'),
+                    foregroundStyle(selectedPlaylistsForAdd.size > 0 ? swiftUIColor : swiftUISubColor),
+                    frame({ maxWidth: Infinity, maxHeight: Infinity }),
+                    disabled(selectedPlaylistsForAdd.size === 0),
+                  ]}
                 />
-
-                <GlassActionButton
-                  isDark={isDark}
-                  glassTintColor={selectedPlaylistsForAdd.size > 0 ? themeColor : undefined}
-                  style={{
-                    height: 50, borderRadius: 25, backgroundColor: selectedPlaylistsForAdd.size > 0 ? themeColor : '#6b7280',
-                    justifyContent: 'center', alignItems: 'center', marginTop: 10,
-                    opacity: selectedPlaylistsForAdd.size > 0 ? 1 : 0.5,
-                  }}
-                  disabled={selectedPlaylistsForAdd.size === 0}
-                  onPress={handlePressAddBtn}
-                >
-                  <Text style={{ color: selectedPlaylistsForAdd.size > 0 && useLiquidGlass ? themeColor : '#fff', fontSize: 15, fontWeight: 'bold' }}>
-                    {selectedPlaylistsForAdd.size > 0 ? `${selectedPlaylistsForAdd.size} ${t('add_selected_count', language)}` : t('select_playlist_btn', language)}
-                  </Text>
-                </GlassActionButton>
-              </>
+              </SwiftUIHost>
+            ) : (
+              <GlassActionButton
+                isDark={isDark}
+                glassTintColor={selectedPlaylistsForAdd.size > 0 ? themeColor : undefined}
+                style={{
+                  height: 50,
+                  borderRadius: 25,
+                  backgroundColor: selectedPlaylistsForAdd.size > 0 ? themeColor : '#6b7280',
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                  marginTop: 10,
+                  opacity: selectedPlaylistsForAdd.size > 0 ? 1 : 0.5,
+                }}
+                disabled={selectedPlaylistsForAdd.size === 0}
+                onPress={handleAddSongToPlaylists}
+              >
+                <Text style={{ color: selectedPlaylistsForAdd.size > 0 ? textColor : '#fff', fontSize: 15, fontWeight: 'bold' }}>
+                  {selectedPlaylistsForAdd.size > 0 ? `${selectedPlaylistsForAdd.size} ${t('add_selected_count', language)}` : t('select_playlist_btn', language)}
+                </Text>
+              </GlassActionButton>
             )}
           </View>
         </View>
       </Modal>
 
       {/* 4. 楽曲情報編集モーダル */}
-      <Modal visible={!!editingSong} transparent animationType="none" supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
+      <Modal visible={!!editingSong} transparent animationType="fade" supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}>
         <KeyboardAvoidingView 
           style={{ 
-            flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', alignItems: 'center', 
+            flex: 1, justifyContent: 'center', alignItems: 'center', 
             paddingHorizontal: 20, paddingTop: Math.max(insets?.top || 0, 20), paddingBottom: Math.max(insets?.bottom || 0, 20) 
           }}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
+          {renderModalBackdropBlur()}
           <View style={{
             width: '100%',
             maxWidth: 460,
@@ -405,18 +439,16 @@ export const LibraryModals = ({
             backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card,
             borderRadius: 24,
             padding: 22,
-            borderWidth: useLiquidGlass ? 0 : 1.5,
-            borderColor: dynamicStyles.border,
-            overflow: 'hidden'
+            borderWidth: useLiquidGlass ? StyleSheet.hairlineWidth : 1.5,
+            borderColor: useLiquidGlass ? glassBorderColor : dynamicStyles.border,
+            overflow: 'hidden',
+            shadowColor: '#000',
+            shadowOffset: { width: 0, height: 10 },
+            shadowOpacity: isDark ? 0.35 : 0.14,
+            shadowRadius: 20,
+            elevation: 12,
           }}>
-            {useLiquidGlass && (
-              <GlassView
-                pointerEvents="none"
-                glassEffectStyle="regular"
-                colorScheme={isDark ? 'dark' : 'light'}
-                style={StyleSheet.absoluteFill}
-              />
-            )}
+            {renderLiquidGlassCardBackground()}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }}>
               <Text style={{ color: dynamicStyles.text, fontSize: 18, fontWeight: 'bold' }}>{t('edit_song_title', language)}</Text>
               {renderLiquidCloseButton(() => setEditingSong(null))}
@@ -556,8 +588,8 @@ export const LibraryModals = ({
                       minHeight: 100,
                       maxHeight: 160,
                       borderRadius: 14,
-                      borderWidth: useLiquidGlass ? 0 : 1,
-                      borderColor: dynamicStyles.border,
+                      borderWidth: StyleSheet.hairlineWidth,
+                      borderColor: useLiquidGlass ? inputBorderColor : dynamicStyles.border,
                       overflow: 'hidden',
                     }}
                     inputStyle={{

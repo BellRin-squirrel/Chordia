@@ -145,10 +145,13 @@ export const Library = ({
 
   const [actionSheetSong, setActionSheetSong] = useState<any>(null);
   const [songInfoModalTarget, setSongInfoModalTarget] = useState<any>(null);
-  const [addToPlaylistSong, setAddToPlaylistSong] = useState<any>(null);
+  const [addToPlaylistSongs, setAddToPlaylistSongs] = useState<any[]>([]);
   const [selectedPlaylistsForAdd, setSelectedPlaylistsForAdd] = useState<Set<string>>(new Set());
   const [editingSong, setEditingSong] = useState<any>(null);
   const sheetAnim = useRef(new Animated.Value(0)).current;
+
+  const [songListSelectionStartTrigger, setSongListSelectionStartTrigger] = useState(0);
+  const [songListSelectionResetTrigger, setSongListSelectionResetTrigger] = useState(0);
 
   const [editTitle, setEditTitle] = useState('');
   const [editArtist, setEditArtist] = useState('');
@@ -306,6 +309,7 @@ export const Library = ({
         Keyboard.dismiss();
         setSearchQuery('');
         setIsSearching(false);
+        setSongListSelectionResetTrigger(prev => prev + 1);
         panX.setValue(0);
         isNavAnimating.current = true;
         Animated.spring(navAnim, { 
@@ -337,7 +341,7 @@ export const Library = ({
   };
 
   const closeAddToPlaylistModal = () => {
-    setAddToPlaylistSong(null);
+    setAddToPlaylistSongs([]);
     setSelectedPlaylistsForAdd(new Set());
   };
 
@@ -766,31 +770,37 @@ export const Library = ({
   }, [localLibrary, editSongsSearchQuery]);
 
   const availablePlaylistsForSong = useMemo(() => {
-    if (!addToPlaylistSong || !localPlaylists) return [];
-    const targetFname = addToPlaylistSong.musicFilename?.split(/[\\/]/).pop()?.toLowerCase();
-    if (!targetFname) return [];
+    if (!addToPlaylistSongs || addToPlaylistSongs.length === 0 || !localPlaylists) return [];
+    const targetFnames = addToPlaylistSongs
+      .map((s: any) => s?.musicFilename?.split(/[\\/]/).pop()?.toLowerCase())
+      .filter(Boolean);
+    if (targetFnames.length === 0) return [];
 
     return localPlaylists.filter((pl: any) => {
       if (pl.isAll || pl.id === 'all_songs') return false;
-      if (pl.type === 'smart') {
-        return !getPlaylistSongs(pl, localLibrary).some((s: any) => s.musicFilename?.split(/[\\/]/).pop()?.toLowerCase() === targetFname);
-      }
-      return !(Array.isArray(pl.music) ? pl.music : []).some((m: any) => (typeof m === 'string' ? m : (m?.musicFilename || m?.path || '')).split(/[\\/]/).pop()?.toLowerCase() === targetFname);
+      const plFnames = new Set<string>(
+        pl.type === 'smart'
+          ? getPlaylistSongs(pl, localLibrary).map((s: any) => s?.musicFilename?.split(/[\\/]/).pop()?.toLowerCase()).filter(Boolean)
+          : (Array.isArray(pl.music) ? pl.music : []).map((m: any) => (typeof m === 'string' ? m : (m?.musicFilename || m?.path || '')).split(/[\\/]/).pop()?.toLowerCase()).filter(Boolean)
+      );
+      return targetFnames.some((fn: string) => !plFnames.has(fn));
     });
-  }, [addToPlaylistSong, localPlaylists, localLibrary]);
+  }, [addToPlaylistSongs, localPlaylists, localLibrary]);
 
-  const handleAddSongToSinglePlaylist = async (song: any, playlistId: string) => {
-    if (!song || !playlistId) return;
+  const handleAddSongsToSinglePlaylist = async (songsArray: any[], playlistId: string) => {
+    if (!Array.isArray(songsArray) || songsArray.length === 0 || !playlistId) return;
     const targetPl = localPlaylists.find((pl: any) => pl.id === playlistId);
-    const songFname = song.musicFilename?.split(/[\\/]/).pop();
-    if (!targetPl || !songFname) return;
+    const songFnames = songsArray
+      .map((s: any) => s?.musicFilename?.split(/[\\/]/).pop())
+      .filter(Boolean);
+    if (!targetPl || songFnames.length === 0) return;
 
     const processSingleAdd = async () => {
       try {
         const currentMusicList = targetPl.type === 'smart'
           ? getPlaylistSongs(targetPl, localLibrary).map((s: any) => s.musicFilename?.split(/[\\/]/).pop()).filter(Boolean)
           : (Array.isArray(targetPl.music) ? targetPl.music : []);
-        const newMusicList = Array.from(new Set([...currentMusicList, songFname]));
+        const newMusicList = Array.from(new Set([...currentMusicList, ...songFnames]));
         const updatedPlaylists = localPlaylists.map((p: any) => {
           if (p.id === targetPl.id) {
             const { conditions, ...rest } = p;
@@ -804,6 +814,7 @@ export const Library = ({
           const updatedCurrent = updatedPlaylists.find((p: any) => p.id === targetPl.id);
           if (updatedCurrent) setCurrentPlaylist(updatedCurrent);
         }
+        setSongListSelectionResetTrigger(prev => prev + 1);
         syncMusicAndPlaylistsToCloud();
         showNativeAlert(t('confirm', language), t('added_to_playlists_done', language));
       } catch (e: any) {
@@ -826,11 +837,13 @@ export const Library = ({
   };
 
   const handleAddSongToPlaylists = async () => {
-    if (selectedPlaylistsForAdd.size === 0 || !addToPlaylistSong) return;
+    if (selectedPlaylistsForAdd.size === 0 || addToPlaylistSongs.length === 0) return;
     const targetPlaylists = localPlaylists.filter((pl: any) => selectedPlaylistsForAdd.has(pl.id));
     const hasSmart = targetPlaylists.some((pl: any) => pl.type === 'smart');
-    const songFname = addToPlaylistSong.musicFilename?.split(/[\\/]/).pop();
-    if (!songFname) return;
+    const songFnames = addToPlaylistSongs
+      .map((s: any) => s?.musicFilename?.split(/[\\/]/).pop())
+      .filter(Boolean);
+    if (songFnames.length === 0) return;
 
     const processAdd = async () => {
       try {
@@ -839,13 +852,14 @@ export const Library = ({
           const currentMusicList = pl.type === 'smart' 
             ? getPlaylistSongs(pl, localLibrary).map((s: any) => s.musicFilename?.split(/[\\/]/).pop()).filter(Boolean)
             : (Array.isArray(pl.music) ? pl.music : []);
-          const newMusicList = Array.from(new Set([...currentMusicList, songFname]));
+          const newMusicList = Array.from(new Set([...currentMusicList, ...songFnames]));
           updatedPlaylists = updatedPlaylists.map(p => p.id === pl.id ? { ...p, conditions: undefined, type: 'normal', music: newMusicList } : p);
         }
         await AsyncStorage.setItem('local_playlists', JSON.stringify(updatedPlaylists));
         if (setLocalPlaylists) setLocalPlaylists(updatedPlaylists);
-        setAddToPlaylistSong(null);
+        setAddToPlaylistSongs([]);
         setSelectedPlaylistsForAdd(new Set());
+        setSongListSelectionResetTrigger(prev => prev + 1);
         syncMusicAndPlaylistsToCloud();
         showNativeAlert(t('confirm', language), t('added_to_playlists_done', language));
       } catch (e: any) { showNativeAlert(t('alert_timer_error_title', language), e.message); }
@@ -855,44 +869,75 @@ export const Library = ({
       showNativeAlert(
         t('smart_convert_confirm_title', language), 
         t('smart_convert_confirm_desc', language), 
-        [{ text: t('cancel', language), style: 'cancel' }, { text: t('convert_and_add', language), style: 'destructive', onPress: processAdd }]
+        [{ text: t('cancel', language), style: 'cancel' }, { text: t('convert_and_add', language), style: 'destructive', onPress: () => { void processAdd(); } }]
       );
-    } else { await processAdd(); }
+    } else {
+      await processAdd();
+    }
   };
 
-  const handleRemoveFromCurrentPlaylist = (song: any) => {
+  const handleRemoveSongsFromCurrentPlaylist = (songsArray: any[]) => {
     if (!currentPlaylist || currentPlaylist.isAll || currentPlaylist.id === 'all_songs') return;
-    const songFname = song.musicFilename?.split(/[\\/]/).pop()?.toLowerCase();
-    if (!songFname) return;
+    if (!Array.isArray(songsArray) || songsArray.length === 0) return;
+    const targetFnameSet = new Set(
+      songsArray
+        .map((s: any) => s?.musicFilename?.split(/[\\/]/).pop()?.toLowerCase())
+        .filter(Boolean)
+    );
+    if (targetFnameSet.size === 0) return;
+
+    const isMulti = songsArray.length > 1;
 
     if (currentPlaylist.type === 'smart') {
+      const desc = isMulti
+        ? t('delete_selected_from_smart_pl_desc', language)
+            .replace('{playlist}', currentPlaylist.playlistName)
+            .replace('{count}', String(songsArray.length))
+        : t('remove_from_smart_pl_desc', language).replace('{playlist}', currentPlaylist.playlistName);
+
       showNativeAlert(
         t('remove_from_smart_pl_title', language), 
-        t('remove_from_smart_pl_desc', language).replace('{playlist}', currentPlaylist.playlistName), 
+        desc, 
         [
           { text: t('cancel', language), style: 'cancel' },
           { text: t('convert_confirm_btn', language), style: 'destructive', onPress: async () => {
-            const remainingFilenames = getPlaylistSongs(currentPlaylist, localLibrary).filter((s: any) => s.musicFilename?.split(/[\\/]/).pop()?.toLowerCase() !== songFname).map((s: any) => s.musicFilename?.split(/[\\/]/).pop()).filter(Boolean);
+            const remainingFilenames = getPlaylistSongs(currentPlaylist, localLibrary)
+              .filter((s: any) => !targetFnameSet.has(s.musicFilename?.split(/[\\/]/).pop()?.toLowerCase()))
+              .map((s: any) => s.musicFilename?.split(/[\\/]/).pop())
+              .filter(Boolean);
             const updatedPlaylists = localPlaylists.map((p: any) => p.id === currentPlaylist.id ? { ...p, conditions: undefined, type: 'normal', music: remainingFilenames } : p);
             await AsyncStorage.setItem('local_playlists', JSON.stringify(updatedPlaylists));
             if (setLocalPlaylists) setLocalPlaylists(updatedPlaylists);
             setCurrentPlaylist(updatedPlaylists.find((p: any) => p.id === currentPlaylist.id));
+            setSongListSelectionResetTrigger(prev => prev + 1);
             syncMusicAndPlaylistsToCloud();
           }}
         ]
       );
     } else {
+      const desc = isMulti
+        ? t('delete_selected_from_playlist_desc', language)
+            .replace('{playlist}', currentPlaylist.playlistName)
+            .replace('{count}', String(songsArray.length))
+        : t('remove_from_pl_desc', language)
+            .replace('{playlist}', currentPlaylist.playlistName)
+            .replace('{song}', songsArray[0]?.title || 'Track');
+
       showNativeAlert(
         t('remove_from_pl_title', language), 
-        t('remove_from_pl_desc', language).replace('{playlist}', currentPlaylist.playlistName).replace('{song}', song.title || 'Track'), 
+        desc, 
         [
           { text: t('cancel', language), style: 'cancel' },
           { text: t('delete_confirm_btn', language), style: 'destructive', onPress: async () => {
-            const remainingFilenames = (Array.isArray(currentPlaylist.music) ? currentPlaylist.music : []).filter((m: any) => (typeof m === 'string' ? m : (m?.musicFilename || m?.path || '')).split(/[\\/]/).pop()?.toLowerCase() !== songFname);
+            const remainingFilenames = (Array.isArray(currentPlaylist.music) ? currentPlaylist.music : []).filter((m: any) => {
+              const fn = (typeof m === 'string' ? m : (m?.musicFilename || m?.path || '')).split(/[\\/]/).pop()?.toLowerCase();
+              return !targetFnameSet.has(fn);
+            });
             const updatedPlaylists = localPlaylists.map((p: any) => p.id === currentPlaylist.id ? { ...p, music: remainingFilenames } : p);
             await AsyncStorage.setItem('local_playlists', JSON.stringify(updatedPlaylists));
             if (setLocalPlaylists) setLocalPlaylists(updatedPlaylists);
             setCurrentPlaylist(updatedPlaylists.find((p: any) => p.id === currentPlaylist.id));
+            setSongListSelectionResetTrigger(prev => prev + 1);
             syncMusicAndPlaylistsToCloud();
           }}
         ]
@@ -900,22 +945,47 @@ export const Library = ({
     }
   };
 
-  const handleDeleteSongPermanently = (song: any) => {
+  const handleDeleteSongsPermanently = (songsArray: any[]) => {
+    if (!Array.isArray(songsArray) || songsArray.length === 0) return;
+    const isMulti = songsArray.length > 1;
+    const desc = isMulti
+      ? t('delete_selected_songs_permanently_desc', language).replace('{count}', String(songsArray.length))
+      : t('delete_song_permanently_desc', language).replace('{name}', songsArray[0]?.title || 'Track');
+
     showNativeAlert(
       t('delete_song_permanently_title', language), 
-      t('delete_song_permanently_desc', language).replace('{name}', song.title || 'Track'), 
+      desc, 
       [
         { text: t('cancel', language), style: 'cancel' },
         { text: t('delete_confirm_btn', language), style: 'destructive', onPress: async () => {
           try {
-            if (song.localMusicUri && (await FileSystem.getInfoAsync(song.localMusicUri)).exists) await FileSystem.deleteAsync(song.localMusicUri, { idempotent: true });
-            const remainingLibrary = localLibrary.filter((s: any) => s.localMusicUri !== song.localMusicUri);
-            const targetFname = song.musicFilename?.split(/[\\/]/).pop();
-            const updatedPlaylists = localPlaylists.map((pl: any) => pl.isAll || !pl.music ? pl : { ...pl, music: pl.music.filter((m: string) => m.split(/[\\/]/).pop() !== targetFname) });
+            const uriSet = new Set(songsArray.map((s: any) => s?.localMusicUri).filter(Boolean));
+            const targetFnameSet = new Set(
+              songsArray
+                .map((s: any) => s?.musicFilename?.split(/[\\/]/).pop())
+                .filter(Boolean)
+            );
+
+            for (const s of songsArray) {
+              if (s?.localMusicUri && (await FileSystem.getInfoAsync(s.localMusicUri)).exists) {
+                await FileSystem.deleteAsync(s.localMusicUri, { idempotent: true });
+              }
+            }
+            const remainingLibrary = localLibrary.filter((s: any) => !uriSet.has(s.localMusicUri));
+            const updatedPlaylists = localPlaylists.map((pl: any) =>
+              pl.isAll || !pl.music
+                ? pl
+                : { ...pl, music: pl.music.filter((m: string) => !targetFnameSet.has(m.split(/[\\/]/).pop())) }
+            );
             await AsyncStorage.setItem('local_library', JSON.stringify(remainingLibrary));
             await AsyncStorage.setItem('local_playlists', JSON.stringify(updatedPlaylists));
             if (setLocalLibrary) setLocalLibrary(remainingLibrary);
             if (setLocalPlaylists) setLocalPlaylists(updatedPlaylists);
+            if (currentPlaylist && !currentPlaylist.isAll) {
+              const updatedCurrent = updatedPlaylists.find((p: any) => p.id === currentPlaylist.id);
+              if (updatedCurrent) setCurrentPlaylist(updatedCurrent);
+            }
+            setSongListSelectionResetTrigger(prev => prev + 1);
             syncMusicAndPlaylistsToCloud();
           } catch (e: any) { showNativeAlert(t('alert_timer_error_title', language), e.message); }
         }}
@@ -984,6 +1054,7 @@ export const Library = ({
     if (isNavAnimating.current || navStack.length <= 1) return;
     isNavAnimating.current = true;
     panX.setValue(0); setSearchQuery(''); setIsSearching(false); Keyboard.dismiss();
+    setSongListSelectionResetTrigger(prev => prev + 1);
     const prev = navStack.length - 2;
     Animated.spring(navAnim, { toValue: prev, useNativeDriver: true, stiffness: 300, damping: 30, mass: 0.8, overshootClamping: true }).start(() => {
       setNavStack(navStack.slice(0, -1));
@@ -1024,6 +1095,7 @@ export const Library = ({
         if (isNavAnimating.current) return;
         isNavAnimating.current = true;
         Keyboard.dismiss(); setSearchQuery(''); setIsSearching(false);
+        setSongListSelectionResetTrigger(prev => prev + 1);
         Animated.timing(panX, { toValue: width, duration: 250, easing: Easing.out(Easing.poly(4)), useNativeDriver: true }).start(() => {
           const nextStack = navStack.slice(0, -1);
           setNavStack(nextStack); panX.setValue(0); navAnim.setValue(nextStack.length - 1);
@@ -1178,6 +1250,8 @@ export const Library = ({
     songs = songs.filter((song: any) => song.title?.toLowerCase().includes(q) || song.artist?.toLowerCase().includes(q) || song.album?.toLowerCase().includes(q));
   }
 
+  const isInPlaylistSongList = navStack[navStack.length - 1] === 'SONG_LIST' && currentSelectionType === 'PLAYLIST';
+
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: libraryBgColor }}>
       <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: libraryBgColor, zIndex: -1 }} />
@@ -1255,13 +1329,19 @@ export const Library = ({
                 localPlaylists={localPlaylists}
                 localLibrary={localLibrary}
                 allSongsCoverUri={allSongsCoverUri}
+                selectionStartTrigger={songListSelectionStartTrigger}
+                selectionResetTrigger={songListSelectionResetTrigger}
                 songRowActions={{
-                  onAddToPlaylist: (s: any) => setAddToPlaylistSong(s),
-                  onAddToSinglePlaylist: (s: any, plId: string) => { void handleAddSongToSinglePlaylist(s, plId); },
+                  onAddToPlaylist: (s: any) => setAddToPlaylistSongs([s]),
+                  onAddToSinglePlaylist: (s: any, plId: string) => { void handleAddSongsToSinglePlaylist([s], plId); },
+                  onAddMultipleToPlaylist: (arr: any[]) => setAddToPlaylistSongs(arr),
+                  onAddMultipleToSinglePlaylist: (arr: any[], plId: string) => { void handleAddSongsToSinglePlaylist(arr, plId); },
                   onEditSong: (s: any) => openEditSongModal(s),
                   onViewInfo: (s: any) => setSongInfoModalTarget(s),
-                  onRemoveFromPlaylist: (s: any) => handleRemoveFromCurrentPlaylist(s),
-                  onDeletePermanently: (s: any) => handleDeleteSongPermanently(s),
+                  onRemoveFromPlaylist: (s: any) => handleRemoveSongsFromCurrentPlaylist([s]),
+                  onRemoveMultipleFromPlaylist: (arr: any[]) => handleRemoveSongsFromCurrentPlaylist(arr),
+                  onDeletePermanently: (s: any) => handleDeleteSongsPermanently([s]),
+                  onDeleteMultiplePermanently: (arr: any[]) => handleDeleteSongsPermanently(arr),
                 }}
                 activeMorphSongKey={activeMorphSongKey}
                 onOpenSongRowActionSheet={openSongRowActionSheet}
@@ -1275,15 +1355,19 @@ export const Library = ({
       <LibraryModals 
         dynamicStyles={dynamicStyles} themeColor={themeColor} textColor={contrastTextColor} isDark={isDark} isLandscape={isLandscape} width={width} insets={insets}
         actionSheetSong={actionSheetSong} closeActionSheet={closeActionSheet} sheetAnim={sheetAnim}
-        currentSelectionType={currentSelectionType} currentPlaylist={currentPlaylist} handleRemoveFromCurrentPlaylist={handleRemoveFromCurrentPlaylist} handleDeleteSongPermanently={handleDeleteSongPermanently}
+        currentSelectionType={currentSelectionType} currentPlaylist={currentPlaylist}
+        handleRemoveFromCurrentPlaylist={(s: any) => handleRemoveSongsFromCurrentPlaylist([s])}
+        handleDeleteSongPermanently={(s: any) => handleDeleteSongsPermanently([s])}
         songInfoModalTarget={songInfoModalTarget} setSongInfoModalTarget={setSongInfoModalTarget}
-        addToPlaylistSong={addToPlaylistSong} closeAddToPlaylistModal={closeAddToPlaylistModal} availablePlaylistsForSong={availablePlaylistsForSong}
+        addToPlaylistSong={addToPlaylistSongs} closeAddToPlaylistModal={closeAddToPlaylistModal} availablePlaylistsForSong={availablePlaylistsForSong}
         selectedPlaylistsForAdd={selectedPlaylistsForAdd} setSelectedPlaylistsForAdd={setSelectedPlaylistsForAdd} handleAddSongToPlaylists={handleAddSongToPlaylists}
         editingSong={editingSong} setEditingSong={setEditingSong} editTitle={editTitle} setEditTitle={setEditTitle} editArtist={editArtist} setEditArtist={setEditArtist}
         editAlbum={editAlbum} setEditAlbum={setEditAlbum} editTrack={editTrack} setEditTrack={setEditTrack} editDisc={editDisc} setEditDisc={setEditDisc}
         editYear={editYear} setEditYear={setEditYear} editIsrc={editIsrc} setEditIsrc={setEditIsrc} editCustomEq={editCustomEq} setEditCustomEq={setEditCustomEq}
         editLyric={editLyric} setEditLyric={setEditLyric} saveEditedSong={saveEditedSong}
-        openEditSongModal={openEditSongModal} setAddToPlaylistSong={setAddToPlaylistSong} setSongInfoModalTargetSongs={setSongInfoModalTarget}
+        openEditSongModal={openEditSongModal}
+        setAddToPlaylistSong={(val: any) => setAddToPlaylistSongs(Array.isArray(val) ? val : (val ? [val] : []))}
+        setSongInfoModalTargetSongs={setSongInfoModalTarget}
         showPlaylistTypeIcon={showPlaylistTypeIcon} localLibrary={localLibrary} AnimatedCancelButton={AnimatedCancelButton}
         language={language}
       />
@@ -1295,11 +1379,11 @@ export const Library = ({
         morphProgress={songMorphProgress}
         onClose={closeSongRowActionSheet}
         onPlay={(song) => startQueue(songs, song, undefined, collectionContext)}
-        onAddToPlaylist={(song) => setAddToPlaylistSong(song)}
+        onAddToPlaylist={(song) => setAddToPlaylistSongs([song])}
         onEditSong={(song) => openEditSongModal(song)}
         onViewInfo={(song) => setSongInfoModalTarget(song)}
-        onRemoveFromPlaylist={(song) => handleRemoveFromCurrentPlaylist(song)}
-        onDeletePermanently={(song) => handleDeleteSongPermanently(song)}
+        onRemoveFromPlaylist={(song) => handleRemoveSongsFromCurrentPlaylist([song])}
+        onDeletePermanently={(song) => handleDeleteSongsPermanently([song])}
         showRemoveFromPlaylist={currentSelectionType === 'PLAYLIST' && !currentPlaylist?.isAll}
         dynamicStyles={dynamicStyles}
         themeColor={themeColor}
@@ -1319,6 +1403,11 @@ export const Library = ({
           !!playlistRowActionTarget &&
           !playlistRowActionTarget.isAll &&
           pinnedPlaylists.includes(playlistRowActionTarget.id)
+        }
+        onSelectSongs={
+          isInPlaylistSongList
+            ? () => setSongListSelectionStartTrigger(prev => prev + 1)
+            : undefined
         }
         onTogglePin={(pl) => togglePinPlaylist(pl.id)}
         originLayout={playlistRowActionOriginRef.current}
