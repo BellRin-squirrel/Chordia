@@ -36,31 +36,42 @@ type NativeSegmentedControlProps = ViewProps & {
   selectedTextColor: ColorValue;
   unselectedTextColor: ColorValue;
   colorScheme: 'light' | 'dark';
+  apportionsByContent?: boolean;
   onSegmentSelected: (event: NativeSegmentSelectedEvent) => void;
 };
 
 let cachedNativeSegmentedView: React.ComponentType<NativeSegmentedControlProps> | null | undefined = undefined;
+let cachedSupportsApportions: boolean = false;
 
-const getNativeSegmentedControl = (): React.ComponentType<NativeSegmentedControlProps> | null => {
-  if (cachedNativeSegmentedView !== undefined) return cachedNativeSegmentedView;
+const getNativeSegmentedControl = (): {
+  Component: React.ComponentType<NativeSegmentedControlProps> | null;
+  supportsApportions: boolean;
+} => {
+  if (cachedNativeSegmentedView !== undefined) {
+    return { Component: cachedNativeSegmentedView, supportsApportions: cachedSupportsApportions };
+  }
   if (Platform.OS !== 'ios') {
     cachedNativeSegmentedView = null;
-    return null;
+    cachedSupportsApportions = false;
+    return { Component: null, supportsApportions: false };
   }
   try {
     const mod = requireOptionalNativeModule<any>('ChordiaNativeTabBar');
     if (!mod?.supportsSegmentedControl) {
       cachedNativeSegmentedView = null;
-      return null;
+      cachedSupportsApportions = false;
+      return { Component: null, supportsApportions: false };
     }
+    cachedSupportsApportions = Boolean(mod?.supportsApportionsByContent);
     cachedNativeSegmentedView = requireNativeView<NativeSegmentedControlProps>(
       'ChordiaNativeTabBar',
       'NativeSegmentedControl'
     );
   } catch (e) {
     cachedNativeSegmentedView = null;
+    cachedSupportsApportions = false;
   }
-  return cachedNativeSegmentedView;
+  return { Component: cachedNativeSegmentedView, supportsApportions: cachedSupportsApportions };
 };
 
 interface LiquidSegmentedControlProps {
@@ -74,6 +85,7 @@ interface LiquidSegmentedControlProps {
   borderColor: string;
   isDark: boolean;
   height?: number;
+  apportionsByContent?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -96,10 +108,13 @@ export const LiquidSegmentedControl: React.FC<LiquidSegmentedControlProps> = ({
   borderColor,
   isDark,
   height = 46,
+  apportionsByContent = false,
   style,
 }) => {
   const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
-  const NativeSegmentedControl = useLiquidGlass ? getNativeSegmentedControl() : null;
+  const { Component: NativeSegmentedControl, supportsApportions } = useLiquidGlass
+    ? getNativeSegmentedControl()
+    : { Component: null, supportsApportions: false };
 
   const nativeItems = useMemo(
     () => items.map((item) => ({ key: item.key, title: item.label })),
@@ -370,6 +385,7 @@ export const LiquidSegmentedControl: React.FC<LiquidSegmentedControlProps> = ({
         selectedTextColor={selectedTextColor}
         unselectedTextColor={unselectedTextColor}
         colorScheme={isDark ? 'dark' : 'light'}
+        {...(supportsApportions ? { apportionsByContent } : {})}
         onSegmentSelected={({ nativeEvent }) => {
           if (nativeEvent?.key) {
             onSelect(nativeEvent.key);
@@ -492,6 +508,8 @@ export const LiquidSegmentedControl: React.FC<LiquidSegmentedControlProps> = ({
                 fontWeight: isSelected ? '700' : '600',
               }}
               numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.72}
             >
               {item.label}
             </Text>

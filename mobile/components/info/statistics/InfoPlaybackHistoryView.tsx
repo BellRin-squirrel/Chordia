@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Image, Platform, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Platform, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
@@ -18,6 +18,7 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 import { MarqueeText } from '../../MarqueeText';
 import { t } from '../../../utils/i18n';
+import { showNativeAlert } from '../../../modules/chordia-native-menu';
 import {
   DeletePeriod,
   PlayHistoryItem,
@@ -96,7 +97,7 @@ export const InfoPlaybackHistoryView = ({
     const title = isSync ? t('delete_history_confirm_sync_title', language) : t('delete_history_confirm_local_title', language);
     const desc = isSync ? t('delete_history_confirm_sync_desc', language) : t('delete_history_confirm_local_desc', language);
 
-    Alert.alert(title, desc, [
+    showNativeAlert(title, desc, [
       { text: t('cancel', language), style: 'cancel' },
       {
         text: t('delete_confirm_btn', language),
@@ -133,10 +134,10 @@ export const InfoPlaybackHistoryView = ({
             }
 
             setIsDeleting(false);
-            setTimeout(() => Alert.alert(t('confirm', language), t('delete_history_success', language)), 100);
+            setTimeout(() => showNativeAlert(t('confirm', language), t('delete_history_success', language)), 100);
           } catch (e: any) {
             setIsDeleting(false);
-            setTimeout(() => Alert.alert(t('alert_timer_error_title', language), e?.message || t('delete_history_failed', language)), 100);
+            setTimeout(() => showNativeAlert(t('alert_timer_error_title', language), e?.message || t('delete_history_failed', language)), 100);
           }
         },
       },

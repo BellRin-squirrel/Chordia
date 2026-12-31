@@ -133,6 +133,10 @@ public final class ChordiaNativeSegmentedControlView: ExpoView {
     }
   }
 
+  func setApportionsByContent(_ apportions: Bool?) {
+    segmentedControl.apportionsSegmentWidthsByContent = apportions ?? false
+  }
+
   private func updateSelectedIndex() {
     guard let key = selectedKey, let idx = currentKeys.firstIndex(of: key) else {
       return
@@ -156,7 +160,8 @@ public final class ChordiaNativeTabBarModule: Module {
     Name("ChordiaNativeTabBar")
 
     Constants([
-      "supportsSegmentedControl": true
+      "supportsSegmentedControl": true,
+      "supportsApportionsByContent": true
     ])
 
     View(ChordiaNativeTabBarView.self) {
@@ -208,6 +213,10 @@ public final class ChordiaNativeTabBarModule: Module {
 
       Prop("colorScheme") { (view, scheme: String?) in
         view.setColorScheme(scheme)
+      }
+
+      Prop("apportionsByContent") { (view, apportions: Bool?) in
+        view.setApportionsByContent(apportions)
       }
     }
   }

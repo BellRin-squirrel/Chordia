@@ -130,11 +130,17 @@ export const useLibraryData = () => {
     await AsyncStorage.setItem('bg_mix_ratio', clamped.toString());
   };
 
-  const applyCustomColor = async () => {
-    const newRecent = [{r: themeR, g: themeG, b: themeB}, ...recentColors.filter(c => !(c.r === themeR && c.g === themeG && c.b === themeB))].slice(0, 5);
+  const applyCustomColor = async (customR?: number, customG?: number, customB?: number) => {
+    const targetR = typeof customR === 'number' ? Math.max(0, Math.min(255, Math.round(customR))) : themeR;
+    const targetG = typeof customG === 'number' ? Math.max(0, Math.min(255, Math.round(customG))) : themeG;
+    const targetB = typeof customB === 'number' ? Math.max(0, Math.min(255, Math.round(customB))) : themeB;
+    const newRecent = [
+      { r: targetR, g: targetG, b: targetB },
+      ...recentColors.filter(c => !(c.r === targetR && c.g === targetG && c.b === targetB)),
+    ].slice(0, 5);
     setRecentColors(newRecent);
     await AsyncStorage.setItem('recent_colors', JSON.stringify(newRecent));
-    await saveColor(themeR, themeG, themeB, true);
+    await saveColor(targetR, targetG, targetB, true);
     setShowRGBModal(false);
   };
 

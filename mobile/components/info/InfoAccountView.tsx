@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   View, Text, ScrollView, TouchableOpacity,
-  ActivityIndicator, Alert, StyleSheet, Keyboard, Platform, Linking
+  ActivityIndicator, StyleSheet, Keyboard, Platform, Linking
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
@@ -9,6 +9,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { t } from '../../utils/i18n';
 import { GlassActionButton } from '../ui/GlassActionButton';
 import { GlassTextInput } from '../ui/GlassTextInput';
+import { showNativeAlert } from '../../modules/chordia-native-menu';
 import { 
   generateAuthCode, 
   registerAuthCodeApi, 
@@ -180,7 +181,7 @@ export const InfoAccountView = ({
           consecutiveNetworkErrorCountRef.current += 1;
           if (consecutiveNetworkErrorCountRef.current >= 3) {
             stopPolling();
-            Alert.alert(t('sync_connect_error_title', language), res.error || t('account_auth_failed', language));
+            showNativeAlert(t('sync_connect_error_title', language), res.error || t('account_auth_failed', language));
           }
         }
       }, 2500);
@@ -212,11 +213,11 @@ export const InfoAccountView = ({
 
   const handleRegisterCode = async () => {
     if (!username.trim()) {
-      Alert.alert(t('alert_timer_error_title', language), t('account_enter_username_alert', language));
+      showNativeAlert(t('alert_timer_error_title', language), t('account_enter_username_alert', language));
       return;
     }
     if (!deviceName.trim()) {
-      Alert.alert(t('alert_timer_error_title', language), t('account_enter_device_alert', language));
+      showNativeAlert(t('alert_timer_error_title', language), t('account_enter_device_alert', language));
       return;
     }
 
@@ -236,7 +237,7 @@ export const InfoAccountView = ({
       setAuthStage('WAITING_CODE');
       setIsCopied(false);
     } else {
-      Alert.alert(
+      showNativeAlert(
         t('sync_connect_error_title', language),
         result.error || t('account_auth_failed', language)
       );
@@ -261,7 +262,7 @@ export const InfoAccountView = ({
     }
 
     setIsCopied(false);
-    Alert.alert(
+    showNativeAlert(
       t('alert_timer_error_title', language),
       t('account_clipboard_rebuild_required', language)
     );
@@ -287,7 +288,7 @@ export const InfoAccountView = ({
     try {
       await Linking.openURL(targetUrl);
     } catch (e: any) {
-      Alert.alert(t('alert_timer_error_title', language), e?.message || 'ブラウザを開けませんでした。');
+      showNativeAlert(t('alert_timer_error_title', language), e?.message || 'ブラウザを開けませんでした。');
     }
   };
 
@@ -307,11 +308,11 @@ export const InfoAccountView = ({
         language
       );
       setTimeout(() => {
-        Alert.alert(t('account_resync_complete_title', language), t('account_resync_complete_desc', language));
+        showNativeAlert(t('account_resync_complete_title', language), t('account_resync_complete_desc', language));
       }, 150);
     } catch (err: any) {
       setTimeout(() => {
-        Alert.alert(t('alert_timer_error_title', language), err?.message || t('account_resync_failed', language));
+        showNativeAlert(t('alert_timer_error_title', language), err?.message || t('account_resync_failed', language));
       }, 150);
     } finally {
       isResyncingRef.current = false;
@@ -323,7 +324,7 @@ export const InfoAccountView = ({
   };
 
   const handleLogoutPress = () => {
-    Alert.alert(
+    showNativeAlert(
       t('account_logout_confirm_title', language),
       t('account_logout_confirm_desc', language),
       [

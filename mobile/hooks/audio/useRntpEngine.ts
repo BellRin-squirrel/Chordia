@@ -10,9 +10,7 @@ import TrackPlayer, {
 import {
   initEqualizer,
   applyEffectiveEqualizerForSong,
-  setAppVolumeMultiplierNative,
 } from '../../utils/equalizer';
-import { getAppVolumeSetting } from '../../utils/appVolume';
 import { isStatePlaying } from './types';
 
 let rntpSetupPromise: Promise<void> | null = null;
@@ -61,9 +59,6 @@ export const useRntpEngine = (handlers?: UseRntpEngineHandlers) => {
           if (sid && sid > 0) {
             await initEqualizer(sid);
             await applyEffectiveEqualizerForSong(songForEq);
-
-            const volSetting = await getAppVolumeSetting();
-            setAppVolumeMultiplierNative(volSetting.multiplier);
           }
         }
       } catch (e) {}

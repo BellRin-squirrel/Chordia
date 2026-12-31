@@ -22,6 +22,12 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
+const serializeSavedCollection = (item: any) => {
+  if (!item || typeof item !== 'object') return null;
+  const { songs, ...rest } = item;
+  return rest;
+};
+
 export const FocusScreen = ({ 
   dynamicStyles, insets, themeColor, localLibrary = [], localPlaylists = [], 
   currentSong, startQueue,
@@ -34,6 +40,8 @@ export const FocusScreen = ({
   const isPad = Platform.OS === 'ios' && Platform.isPad;
   const padTopOffset = isPad ? 36 : 8;
   const screenBg = dynamicStyles.screenBg || dynamicStyles.bg;
+
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
 
   const [dateMode, setDateMode] = useState('年月日');
   const [dayMode, setDayMode] = useState('(日)');
@@ -110,11 +118,11 @@ export const FocusScreen = ({
   useEffect(() => { totalWorkSecondsRef.current = totalWorkSeconds; }, [totalWorkSeconds]);
   
   useEffect(() => {
-      playlistRefs.current = { mainPlaylist, workPlaylist, breakPlaylist, mainShuffle, workShuffle, breakShuffle };
+    playlistRefs.current = { mainPlaylist, workPlaylist, breakPlaylist, mainShuffle, workShuffle, breakShuffle };
   }, [mainPlaylist, workPlaylist, breakPlaylist, mainShuffle, workShuffle, breakShuffle]);
 
   useEffect(() => { 
-      if (stage !== 'FOCUS') setPomoRemaining(workTime); 
+    if (stage !== 'FOCUS') setPomoRemaining(workTime); 
   }, [workTime, stage]);
 
   const iconBgColor = `rgba(${themeR || 79}, ${themeG || 70}, ${themeB || 229}, 0.15)`;
@@ -177,14 +185,17 @@ export const FocusScreen = ({
   useEffect(() => {
     const init = async () => {
       try {
-        const temp = await AsyncStorage.getItem(TEMP_WORK_KEY);
+        const [temp, jsonValue] = await Promise.all([
+          AsyncStorage.getItem(TEMP_WORK_KEY),
+          AsyncStorage.getItem(STORAGE_KEY),
+        ]);
+
         if (temp) {
           await AsyncStorage.removeItem(TEMP_WORK_KEY);
           const secs = parseInt(temp, 10);
           if (secs > 5) await saveSessionToHistory(secs);
         }
 
-        const jsonValue = await AsyncStorage.getItem(STORAGE_KEY);
         if (jsonValue != null) {
           const sVal = JSON.parse(jsonValue);
           if (sVal.dateMode) setDateMode(sVal.dateMode);
@@ -209,20 +220,42 @@ export const FocusScreen = ({
           if (sVal.breakPlaylist) setBreakPlaylist(sVal.breakPlaylist);
           if (sVal.breakShuffle !== undefined) setBreakShuffle(sVal.breakShuffle);
         }
-      } catch (e) {}
+      } catch (e) {
+      } finally {
+        setSettingsLoaded(true);
+      }
     };
-    init();
+    void init();
   }, [saveSessionToHistory]);
 
   useEffect(() => {
+    if (!settingsLoaded) return;
     const saveSettings = async () => {
       try {
-        const settings = { dateMode, dayMode, clockMode, showQuote, pomoEnabled, workTime, breakTime, mainPlaylist, mainShuffle, workPlaylist, workShuffle, breakPlaylist, breakShuffle };
+        const settings = {
+          dateMode,
+          dayMode,
+          clockMode,
+          showQuote,
+          pomoEnabled,
+          workTime,
+          breakTime,
+          mainPlaylist: serializeSavedCollection(mainPlaylist),
+          mainShuffle,
+          workPlaylist: serializeSavedCollection(workPlaylist),
+          workShuffle,
+          breakPlaylist: serializeSavedCollection(breakPlaylist),
+          breakShuffle,
+        };
         await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
       } catch (e) {}
     };
-    saveSettings();
-  }, [dateMode, dayMode, clockMode, showQuote, pomoEnabled, workTime, breakTime, mainPlaylist, mainShuffle, workPlaylist, workShuffle, breakPlaylist, breakShuffle]);
+    void saveSettings();
+  }, [
+    settingsLoaded,
+    dateMode, dayMode, clockMode, showQuote, pomoEnabled, workTime, breakTime,
+    mainPlaylist, mainShuffle, workPlaylist, workShuffle, breakPlaylist, breakShuffle
+  ]);
 
   const togglePause = useCallback(async (forcePause = false) => {
     const nextState = forcePause ? true : !isPausedRef.current;
@@ -265,11 +298,46 @@ export const FocusScreen = ({
   }, [saveSessionToHistory, setStage, stopFocusAudio]);
 
   const onSelectCollection = useCallback((item: any) => {
-    if (pickingTarget === 'MAIN') setMainPlaylist(item);
-    else if (pickingTarget === 'WORK') setWorkPlaylist(item);
-    else if (pickingTarget === 'BREAK') setBreakPlaylist(item);
+    const cleanItem = serializeSavedCollection(item) || item;
+    if (pickingTarget === 'MAIN') setMainPlaylist(cleanItem);
+    else if (pickingTarget === 'WORK') setWorkPlaylist(cleanItem);
+    else if (pickingTarget === 'BREAK') setBreakPlaylist(cleanItem);
     setPickerVisible(false);
   }, [pickingTarget]);
+
+  const resolveCollectionSongs = useCallback((target: any): any[] => {
+    if (!target) return [];
+    let songs: any[] = [];
+    if (target.type === 'PLAYLIST') {
+      const targetId = target.data?.id || target.id;
+      if (targetId === 'all_songs' || target.data?.isAll) {
+        songs = Array.isArray(localLibrary) ? [...localLibrary] : [];
+      } else {
+        const playlistData = (Array.isArray(localPlaylists) && localPlaylists.find((p: any) => p.id === targetId)) || target.data;
+        songs = getPlaylistSongs(playlistData, localLibrary);
+      }
+    } else if (target.type === 'ALBUM') {
+      const [albumName, artistName] = String(target.id || '').split(':::');
+      const matched = (Array.isArray(localLibrary) ? localLibrary : []).filter(
+        (s: any) => (s?.album || 'Unknown Album') === albumName && (s?.artist || 'Unknown Artist') === artistName
+      );
+      songs = matched.sort((a: any, b: any) => (a.track || 0) - (b.track || 0));
+    } else if (target.type === 'ARTIST') {
+      const artistName = String(target.id || target.title || '');
+      const matched = (Array.isArray(localLibrary) ? localLibrary : []).filter(
+        (s: any) => (s?.artist || 'Unknown Artist') === artistName
+      );
+      songs = matched.sort((a: any, b: any) => (a.title || '').localeCompare(b.title || '', 'ja'));
+    }
+
+    if (songs.length === 0 && Array.isArray(target.songs) && target.songs.length > 0) {
+      songs = target.songs;
+    }
+    if (songs.length === 0 && Array.isArray(localLibrary) && localLibrary.length > 0) {
+      songs = localLibrary;
+    }
+    return songs;
+  }, [localLibrary, localPlaylists]);
 
   const switchPhaseMusic = async (phase: 'WORK' | 'BREAK', resumeSnapshot: any = null) => {
     const isWork = phase === 'WORK';
@@ -281,21 +349,7 @@ export const FocusScreen = ({
       : playlistRefs.current.breakShuffle;
 
     if (target) {
-      let songs: any[] = [];
-      if (target.type === 'PLAYLIST') {
-        const playlistData = (localPlaylists && localPlaylists.find((p: any) => p.id === target.data?.id || p.id === target.id)) || target.data;
-        songs = getPlaylistSongs(playlistData, localLibrary);
-      } else if (Array.isArray(target.songs) && target.songs.length > 0) {
-        songs = target.songs;
-      }
-
-      if (songs.length === 0 && Array.isArray(target.songs) && target.songs.length > 0) {
-        songs = target.songs;
-      }
-      if (songs.length === 0 && Array.isArray(localLibrary) && localLibrary.length > 0) {
-        songs = localLibrary;
-      }
-
+      const songs = resolveCollectionSongs(target);
       if (songs.length > 0) {
         if (startFocusQueue) {
           await startFocusQueue(songs, shuffle, 'ALL', resumeSnapshot);
@@ -512,7 +566,6 @@ export const FocusScreen = ({
 
   const isReady = pomoEnabled ? (workPlaylist && breakPlaylist) : mainPlaylist;
 
-  // 作業中の黒い画面は対象外のため黒のまま維持
   if (stage === 'FOCUS') {
     return (
         <View style={{ flex: 1, backgroundColor: '#000' }}>

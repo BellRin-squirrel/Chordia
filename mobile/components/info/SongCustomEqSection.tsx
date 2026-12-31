@@ -39,6 +39,7 @@ interface SongCustomEqSectionProps {
   isDark: boolean;
   isMulti: boolean;
   language: string;
+  disableGlassBackground?: boolean;
 }
 
 export const SongCustomEqSection: React.FC<SongCustomEqSectionProps> = ({
@@ -50,8 +51,10 @@ export const SongCustomEqSection: React.FC<SongCustomEqSectionProps> = ({
   isDark,
   isMulti,
   language,
+  disableGlassBackground = false,
 }) => {
   const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
+  const showGlass = useLiquidGlass && !disableGlassBackground;
   const [pickerVisible, setPickerVisible] = useState(false);
   const [isAdjustExpanded, setIsAdjustExpanded] = useState(false);
   const [customPresets, setCustomPresets] = useState<CustomPreset[]>([]);
@@ -142,9 +145,12 @@ export const SongCustomEqSection: React.FC<SongCustomEqSectionProps> = ({
     return val > 0 ? `+${str}dB` : `${str}dB`;
   };
 
+  const flatSurfaceBg = isDark ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.72)';
+  const flatBorderColor = isDark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.10)';
+
   const renderSelectorButtonContent = () => (
     <>
-      {useLiquidGlass && (
+      {showGlass && (
         <GlassView
           pointerEvents="none"
           glassEffectStyle="regular"
@@ -187,9 +193,17 @@ export const SongCustomEqSection: React.FC<SongCustomEqSectionProps> = ({
                   style={[
                     s.selectorBtn,
                     {
-                      backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card,
-                      borderColor: activeEq ? themeColor : dynamicStyles.border,
-                      borderWidth: useLiquidGlass ? 0 : 1,
+                      backgroundColor: showGlass
+                        ? 'transparent'
+                        : disableGlassBackground
+                          ? flatSurfaceBg
+                          : dynamicStyles.card,
+                      borderColor: activeEq
+                        ? themeColor
+                        : disableGlassBackground
+                          ? flatBorderColor
+                          : dynamicStyles.border,
+                      borderWidth: showGlass ? 0 : StyleSheet.hairlineWidth,
                     },
                   ]}
                   activeOpacity={0.7}
@@ -306,13 +320,17 @@ export const SongCustomEqSection: React.FC<SongCustomEqSectionProps> = ({
           style={[
             s.sliderBox,
             {
-              backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card,
-              borderColor: dynamicStyles.border,
-              borderWidth: useLiquidGlass ? 0 : 1,
+              backgroundColor: showGlass
+                ? 'transparent'
+                : disableGlassBackground
+                  ? flatSurfaceBg
+                  : dynamicStyles.card,
+              borderColor: disableGlassBackground ? flatBorderColor : dynamicStyles.border,
+              borderWidth: showGlass ? 0 : StyleSheet.hairlineWidth,
             },
           ]}
         >
-          {useLiquidGlass && (
+          {showGlass && (
             <GlassView
               pointerEvents="none"
               glassEffectStyle="regular"

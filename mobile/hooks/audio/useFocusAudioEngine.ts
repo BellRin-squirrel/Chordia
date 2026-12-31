@@ -12,7 +12,6 @@ import {
   initEqualizer,
   pauseIOS,
   playIOS,
-  setAppVolumeMultiplierNative,
   setFocusFadeVolumeIOS,
   setSoundCheckGain,
   startFocusQueueIOS,
@@ -20,7 +19,6 @@ import {
   updateFocusTrackSoundCheckIOS,
 } from '../../utils/equalizer';
 import { gainDbToPlaybackVolume, getSoundCheckGain } from '../../utils/soundCheck';
-import { VolumeMultiplierSetting } from '../../utils/appVolume';
 import { LoopModeType, resolveExpoAudioSource } from './types';
 
 export interface FocusPlaybackSnapshot {
@@ -31,7 +29,6 @@ export interface FocusPlaybackSnapshot {
 
 interface UseFocusAudioEngineProps {
   soundCheckEnabledRef: React.MutableRefObject<boolean>;
-  appVolumeSettingRef: React.MutableRefObject<VolumeMultiplierSetting>;
   isEQEnabledRef: React.MutableRefObject<boolean>;
   onTrackChange: (song: any, index: number, queue: any[], sourceTag?: string) => void;
   onPlayStateChange: (playing: boolean) => void;
@@ -39,7 +36,6 @@ interface UseFocusAudioEngineProps {
 
 export const useFocusAudioEngine = ({
   soundCheckEnabledRef,
-  appVolumeSettingRef,
   isEQEnabledRef,
   onTrackChange,
   onPlayStateChange,
@@ -70,11 +66,9 @@ export const useFocusAudioEngine = ({
     try {
       const effective = await applyEffectiveEqualizerForSong(song, baseOverride);
       isEQEnabledRef.current = effective.enabled;
-      setAppVolumeMultiplierNative(appVolumeSettingRef.current.multiplier);
     } catch (e) {}
   };
 
-  // 作業中のイコライザ設定変更・楽曲メタデータ編集に追従
   useEffect(() => {
     const unsubEq = addEqualizerChangeListener((payload) => {
       if (!isFocusActiveRef.current) return;
@@ -103,7 +97,6 @@ export const useFocusAudioEngine = ({
     };
   }, []);
 
-  // iOS: ネイティブキューの自動曲送りイベントを受信して UI / 履歴・カスタムEQを同期
   useEffect(() => {
     if (Platform.OS !== 'ios') return;
     const mod = getNativeModule();
@@ -173,16 +166,10 @@ export const useFocusAudioEngine = ({
   const applyExpoPlaylistVolume = () => {
     const pl = expoPlaylistRef.current;
     if (!pl) return;
-    const multiplier = appVolumeSettingRef.current.multiplier;
-    const attenuation = multiplier <= 1.0 ? multiplier : 1.0;
-    const scVol = soundCheckEnabledRef.current
-      ? gainDbToPlaybackVolume(expoCurrentSoundCheckDbRef.current)
-      : 1.0;
-    const boostDb = multiplier > 1.0 ? 20 * Math.log10(multiplier) : 0;
-    setSoundCheckGain(
-      (soundCheckEnabledRef.current ? expoCurrentSoundCheckDbRef.current : 0) + boostDb
-    );
-    const finalVol = Math.min(1.0, Math.max(0, scVol * attenuation * fadeVolumeRef.current));
+    const scDb = soundCheckEnabledRef.current ? expoCurrentSoundCheckDbRef.current : 0;
+    const scVol = soundCheckEnabledRef.current ? gainDbToPlaybackVolume(scDb) : 1.0;
+    setSoundCheckGain(scDb);
+    const finalVol = Math.min(1.0, Math.max(0, scVol * fadeVolumeRef.current));
     try {
       pl.volume = finalVol;
     } catch (e) {}

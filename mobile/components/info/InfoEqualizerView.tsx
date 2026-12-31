@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   View, Text, ScrollView, TouchableOpacity, Switch,
-  Modal, Alert, StyleSheet, KeyboardAvoidingView, Platform
+  Modal, StyleSheet, KeyboardAvoidingView, Platform
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Slider from '@react-native-community/slider';
@@ -11,6 +11,7 @@ import { Button as SwiftUIButton, Host as SwiftUIHost, Menu as SwiftUIMenu, RNHo
 import { t } from '../../utils/i18n';
 import { GlassActionButton } from '../ui/GlassActionButton';
 import { GlassTextInput } from '../ui/GlassTextInput';
+import { showNativeAlert, showNativeTextPrompt } from '../../modules/chordia-native-menu';
 import { 
   applyEqualizerSettings, 
   initEqualizer, 
@@ -137,7 +138,6 @@ export const InfoEqualizerView = ({
         isProgrammaticChangeRef.current = false;
       }
     })();
-
   }, []);
 
   const saveAndSyncHardware = async (newEnabled: boolean, newBands: EqualizerBand[], newPreamp: number, newActivePresetId: string | null) => {
@@ -154,13 +154,12 @@ export const InfoEqualizerView = ({
         preamp: newPreamp,
         gains: newBands.map(b => b.gain),
       });
-
     } catch (e) {}
   };
 
   const handleToggleEnable = (val: boolean) => {
     setIsEnabled(val);
-    saveAndSyncHardware(val, bands, preamp, activePresetId);
+    void saveAndSyncHardware(val, bands, preamp, activePresetId);
   };
 
   const handleGainChange = (index: number, val: number) => {
@@ -173,7 +172,7 @@ export const InfoEqualizerView = ({
     updated[index] = { ...updated[index], gain: rounded };
     setBands(updated);
     setActivePresetId(null);
-    saveAndSyncHardware(isEnabled, updated, preamp, null);
+    void saveAndSyncHardware(isEnabled, updated, preamp, null);
   };
 
   const handlePreampChange = (val: number) => {
@@ -184,7 +183,7 @@ export const InfoEqualizerView = ({
 
     setPreamp(rounded);
     setActivePresetId(null);
-    saveAndSyncHardware(isEnabled, bands, rounded, null);
+    void saveAndSyncHardware(isEnabled, bands, rounded, null);
   };
 
   const handleSelectBuiltInPreset = (preset: BuiltInPreset) => {
@@ -201,7 +200,7 @@ export const InfoEqualizerView = ({
     setActivePresetId(preset.id);
     setIsEnabled(true);
     setSliderVersion(prev => prev + 1);
-    saveAndSyncHardware(true, newBands, newPreamp, preset.id);
+    void saveAndSyncHardware(true, newBands, newPreamp, preset.id);
 
     setTimeout(() => {
       isProgrammaticChangeRef.current = false;
@@ -216,39 +215,64 @@ export const InfoEqualizerView = ({
     setPreamp(0);
     setActivePresetId('flat');
     setSliderVersion(prev => prev + 1);
-    saveAndSyncHardware(isEnabled, flat, 0, 'flat');
+    void saveAndSyncHardware(isEnabled, flat, 0, 'flat');
 
     setTimeout(() => {
       isProgrammaticChangeRef.current = false;
     }, 500);
   };
 
-  const handleSaveCustomPreset = async () => {
-    if (!presetNameInput.trim()) return;
-    const name = presetNameInput.trim();
+  const saveCustomPresetByName = async (rawName: string) => {
+    const name = rawName.trim();
+    if (!name) return;
 
     const clonedBands: EqualizerBand[] = bands.map(b => ({
       freq: b.freq,
       gain: Number(b.gain) || 0,
     }));
+    const currentPreampNum = Number(preamp) || 0;
 
     const newPreset: CustomPreset = {
       id: 'custom_' + Date.now(),
       name,
       bands: clonedBands,
-      preamp: Number(preamp) || 0,
+      preamp: currentPreampNum,
     };
 
     const updatedList = [newPreset, ...customPresets];
     setCustomPresets(updatedList);
     setActivePresetId(newPreset.id);
     await AsyncStorage.setItem(STORAGE_CUSTOM_PRESETS_KEY, JSON.stringify(updatedList));
+    await saveAndSyncHardware(isEnabled, clonedBands, currentPreampNum, newPreset.id);
 
     setPresetNameInput('');
     setSaveModalVisible(false);
     setSliderVersion(prev => prev + 1);
 
-    Alert.alert(t('confirm', language), t('equalizer_saved_alert', language).replace('{name}', name));
+    setTimeout(() => {
+      showNativeAlert(t('confirm', language), t('equalizer_saved_alert', language).replace('{name}', name));
+    }, 150);
+  };
+
+  const handleOpenSavePrompt = async () => {
+    if (Platform.OS === 'ios') {
+      const enteredName = await showNativeTextPrompt({
+        title: t('equalizer_save_modal_title', language),
+        message: t('equalizer_save_modal_desc', language),
+        placeholder: t('equalizer_save_modal_placeholder', language),
+        confirmTitle: t('save', language),
+        cancelTitle: t('cancel', language),
+      });
+      if (enteredName === null) return;
+      await saveCustomPresetByName(enteredName);
+      return;
+    }
+
+    setSaveModalVisible(true);
+  };
+
+  const handleSaveCustomPreset = async () => {
+    await saveCustomPresetByName(presetNameInput);
   };
 
   const handleApplyCustomPreset = (preset: CustomPreset) => {
@@ -288,7 +312,7 @@ export const InfoEqualizerView = ({
     setIsEnabled(true);
     setSliderVersion(prev => prev + 1);
 
-    saveAndSyncHardware(true, newBands, newPreamp, preset.id);
+    void saveAndSyncHardware(true, newBands, newPreamp, preset.id);
 
     setTimeout(() => {
       isProgrammaticChangeRef.current = false;
@@ -296,7 +320,7 @@ export const InfoEqualizerView = ({
   };
 
   const handleDeleteCustomPreset = (preset: CustomPreset) => {
-    Alert.alert(
+    showNativeAlert(
       t('delete', language),
       t('equalizer_delete_confirm', language).replace('{name}', preset.name),
       [
@@ -310,6 +334,7 @@ export const InfoEqualizerView = ({
             await AsyncStorage.setItem(STORAGE_CUSTOM_PRESETS_KEY, JSON.stringify(updated));
             if (activePresetId === preset.id) {
               setActivePresetId(null);
+              void saveAndSyncHardware(isEnabled, bands, preamp, null);
             }
           }
         }
@@ -353,7 +378,6 @@ export const InfoEqualizerView = ({
               trackColor={{ false: "#767577", true: themeColor }}
             />
           </View>
-          {/* イコライザ有効・無効時の優先ルール説明表示 */}
           <View style={{ marginTop: 12, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: dynamicStyles.border }}>
             <Text style={{ color: dynamicStyles.subText, fontSize: 12, lineHeight: 18 }}>
               {t('equalizer_priority_note', language)}
@@ -385,7 +409,7 @@ export const InfoEqualizerView = ({
 
               <TouchableOpacity 
                 style={[s.saveSmallBtn, { backgroundColor: useLiquidGlass ? 'transparent' : themeColor, overflow: 'hidden' }]}
-                onPress={() => setSaveModalVisible(true)}
+                onPress={() => { void handleOpenSavePrompt(); }}
                 activeOpacity={0.8}
               >
                 {useLiquidGlass && (
@@ -420,26 +444,21 @@ export const InfoEqualizerView = ({
                       style={[
                         s.presetItem, 
                         { 
-                          backgroundColor: useLiquidGlass ? 'transparent' : (isCustomActive ? (isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)') : (isDark ? '#2c2c2e' : '#f2f2f7')),
-                          borderColor: isCustomActive ? themeColor : dynamicStyles.border 
-                        },
-                        { overflow: 'hidden' }
+                          backgroundColor: isCustomActive
+                            ? (isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.06)')
+                            : (isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.03)'),
+                          borderWidth: isCustomActive ? 1.5 : 1,
+                          borderColor: isCustomActive ? themeColor : dynamicStyles.border,
+                        }
                       ]}
                       onPress={() => handleApplyCustomPreset(preset)}
                       activeOpacity={0.7}
                     >
-                      {useLiquidGlass && (
-                        <GlassView
-                          pointerEvents="none"
-                          glassEffectStyle="regular"
-                          isInteractive
-                          colorScheme={isDark ? 'dark' : 'light'}
-                          tintColor={isCustomActive ? themeColor : undefined}
-                          style={StyleSheet.absoluteFill}
-                        />
-                      )}
-                      <View style={{ flex: 1, minWidth: 0, justifyContent: 'center' }}>
-                        <Text style={{ color: isCustomActive ? themeColor : dynamicStyles.text, fontSize: 14, fontWeight: 'bold' }} numberOfLines={1}>
+                      <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        {isCustomActive && (
+                          <Ionicons name="checkmark-circle" size={17} color={themeColor} />
+                        )}
+                        <Text style={{ color: isCustomActive ? themeColor : dynamicStyles.text, fontSize: 14, fontWeight: 'bold', flex: 1 }} numberOfLines={1}>
                           {preset.name}
                         </Text>
                       </View>
@@ -523,31 +542,18 @@ export const InfoEqualizerView = ({
                     nestedScrollEnabled
                     keyboardShouldPersistTaps="handled"
                   >
-                    {useLiquidGlass && (
-                      <GlassView pointerEvents="none" glassEffectStyle="regular" colorScheme={isDark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
-                    )}
                     {BUILTIN_PRESETS.map(preset => {
                       const isSelected = activePresetId === preset.id;
                       return (
                         <TouchableOpacity
                           key={preset.id}
-                          style={[s.presetDropdownItem, { backgroundColor: useLiquidGlass ? 'transparent' : (isSelected ? (isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)') : 'transparent'), overflow: 'hidden' }]}
+                          style={[s.presetDropdownItem, { backgroundColor: isSelected ? (isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)') : 'transparent' }]}
                           onPress={() => {
                             handleSelectBuiltInPreset(preset);
                             setIsPresetDropdownOpen(false);
                           }}
                           activeOpacity={0.7}
                         >
-                          {useLiquidGlass && (
-                            <GlassView
-                              pointerEvents="none"
-                              glassEffectStyle="regular"
-                              isInteractive
-                              colorScheme={isDark ? 'dark' : 'light'}
-                              tintColor={isSelected ? themeColor : undefined}
-                              style={StyleSheet.absoluteFill}
-                            />
-                          )}
                           <Text style={{ color: isSelected ? themeColor : dynamicStyles.text, fontSize: 14, fontWeight: isSelected ? 'bold' : 'normal', flex: 1 }} numberOfLines={1}>
                             {getBuiltInPresetLabel(preset)}
                           </Text>
@@ -653,7 +659,7 @@ export const InfoEqualizerView = ({
 
           <TouchableOpacity 
             style={[s.saveFullBtn, { backgroundColor: useLiquidGlass ? 'transparent' : themeColor, marginTop: 18, overflow: 'hidden' }]}
-            onPress={() => setSaveModalVisible(true)}
+            onPress={() => { void handleOpenSavePrompt(); }}
             activeOpacity={0.8}
           >
             {useLiquidGlass && (
@@ -675,51 +681,53 @@ export const InfoEqualizerView = ({
         )}
       </ScrollView>
 
-      <Modal visible={saveModalVisible} transparent animationType="none">
-        <KeyboardAvoidingView 
-          style={s.modalOverlay}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
-          <View style={[s.modalCard, { backgroundColor: dynamicStyles.card, borderColor: dynamicStyles.border }]}>
-            <Text style={[s.modalTitle, { color: dynamicStyles.text }]}>
-              {t('equalizer_save_modal_title', language)}
-            </Text>
-            <Text style={[s.modalDesc, { color: dynamicStyles.subText }]}>
-              {t('equalizer_save_modal_desc', language)}
-            </Text>
+      {Platform.OS !== 'ios' && (
+        <Modal visible={saveModalVisible} transparent animationType="none">
+          <KeyboardAvoidingView 
+            style={s.modalOverlay}
+            behavior={undefined}
+          >
+            <View style={[s.modalCard, { backgroundColor: dynamicStyles.card, borderColor: dynamicStyles.border }]}>
+              <Text style={[s.modalTitle, { color: dynamicStyles.text }]}>
+                {t('equalizer_save_modal_title', language)}
+              </Text>
+              <Text style={[s.modalDesc, { color: dynamicStyles.subText }]}>
+                {t('equalizer_save_modal_desc', language)}
+              </Text>
 
-            <GlassTextInput
-              isDark={isDark}
-              backgroundColor={isDark ? '#2c2c2e' : '#f2f2f7'}
-              containerStyle={[s.input, { paddingHorizontal: 0, borderColor: dynamicStyles.border }]}
-              inputStyle={{ color: dynamicStyles.text, fontSize: 15, paddingHorizontal: 14 }}
-              placeholder={t('equalizer_save_modal_placeholder', language)}
-              placeholderTextColor={dynamicStyles.subText}
-              value={presetNameInput}
-              onChangeText={setPresetNameInput}
-              autoFocus
-            />
+              <GlassTextInput
+                isDark={isDark}
+                backgroundColor={isDark ? '#2c2c2e' : '#f2f2f7'}
+                containerStyle={[s.input, { paddingHorizontal: 0, borderColor: dynamicStyles.border }]}
+                inputStyle={{ color: dynamicStyles.text, fontSize: 15, paddingHorizontal: 14 }}
+                placeholder={t('equalizer_save_modal_placeholder', language)}
+                placeholderTextColor={dynamicStyles.subText}
+                value={presetNameInput}
+                onChangeText={setPresetNameInput}
+                autoFocus
+              />
 
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <GlassActionButton
-                isDark={isDark}
-                style={[s.modalBtn, { backgroundColor: useLiquidGlass ? 'transparent' : (isDark ? '#2c2c2e' : '#e5e7eb') }]}
-                onPress={() => { setPresetNameInput(''); setSaveModalVisible(false); }}
-              >
-                <Text style={{ color: dynamicStyles.text, fontWeight: 'bold' }}>{t('cancel', language)}</Text>
-              </GlassActionButton>
-              <GlassActionButton
-                isDark={isDark}
-                glassTintColor={themeColor}
-                style={[s.modalBtn, { backgroundColor: useLiquidGlass ? 'transparent' : themeColor }]}
-                onPress={handleSaveCustomPreset}
-              >
-                <Text style={{ color: textColor, fontWeight: 'bold' }}>{t('save', language)}</Text>
-              </GlassActionButton>
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <GlassActionButton
+                  isDark={isDark}
+                  style={[s.modalBtn, { backgroundColor: isDark ? '#2c2c2e' : '#e5e7eb' }]}
+                  onPress={() => { setPresetNameInput(''); setSaveModalVisible(false); }}
+                >
+                  <Text style={{ color: dynamicStyles.text, fontWeight: 'bold' }}>{t('cancel', language)}</Text>
+                </GlassActionButton>
+                <GlassActionButton
+                  isDark={isDark}
+                  glassTintColor={themeColor}
+                  style={[s.modalBtn, { backgroundColor: themeColor }]}
+                  onPress={handleSaveCustomPreset}
+                >
+                  <Text style={{ color: textColor, fontWeight: 'bold' }}>{t('save', language)}</Text>
+                </GlassActionButton>
+              </View>
             </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+          </KeyboardAvoidingView>
+        </Modal>
+      )}
     </View>
   );
 };
@@ -739,7 +747,7 @@ const s = StyleSheet.create({
   gainLabel: { width: 56, fontSize: 12, fontWeight: 'bold', textAlign: 'right', fontVariant: ['tabular-nums'] },
   saveSmallBtn: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12 },
   saveFullBtn: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', height: 44, borderRadius: 22 },
-  presetItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 12, borderRadius: 12, borderWidth: 1 },
+  presetItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 12, borderRadius: 12 },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', alignItems: 'center', padding: 20 },
   modalCard: { width: '100%', maxWidth: 380, borderRadius: 24, padding: 22, borderWidth: 1.5 },
   modalTitle: { fontSize: 18, fontWeight: 'bold', marginBottom: 6, textAlign: 'center' },

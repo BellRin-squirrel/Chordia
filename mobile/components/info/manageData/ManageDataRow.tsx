@@ -1,4 +1,4 @@
-import React, { useCallback, useRef } from 'react';
+import React, { useCallback, useMemo, useRef } from 'react';
 import { Image, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { GlassView } from 'expo-glass-effect';
@@ -7,6 +7,13 @@ import { t } from '../../../utils/i18n';
 import { normalizeCustomEqualizer } from '../../../utils/equalizer';
 import NativeMenuButton, { NativeMenuItem } from '../../../modules/chordia-native-menu';
 import { DEFAULT_ICON } from './manageDataUtils';
+
+export interface ManagePlaylistCandidateInfo {
+  id: string;
+  name: string;
+  isSmart: boolean;
+  fnames: Set<string>;
+}
 
 interface ManageDataRowProps {
   item: any;
@@ -17,7 +24,10 @@ interface ManageDataRowProps {
   themeColor: string;
   textColor: string;
   dynamicStyles: any;
-  nativeMenuItems: NativeMenuItem[];
+  baseMenuItems: NativeMenuItem[];
+  playlistCandidates: ManagePlaylistCandidateInfo[];
+  addToPlaylistLabel: string;
+  bulkAddLabel: string;
   AnimatedMenuButton: any;
   language?: string;
   onToggleSelect: (uri: string) => void;
@@ -34,7 +44,10 @@ export const ManageDataRow = React.memo<ManageDataRowProps>(({
   themeColor,
   textColor,
   dynamicStyles,
-  nativeMenuItems,
+  baseMenuItems,
+  playlistCandidates,
+  addToPlaylistLabel,
+  bulkAddLabel,
   AnimatedMenuButton,
   language = 'ja',
   onToggleSelect,
@@ -43,6 +56,44 @@ export const ManageDataRow = React.memo<ManageDataRowProps>(({
 }) => {
   const itemRef = useRef(item);
   itemRef.current = item;
+
+  const rowMenuItems = useMemo<NativeMenuItem[]>(() => {
+    if (Platform.OS !== 'ios' || isSelectionMode) return baseMenuItems;
+    const songFname = item?.musicFilename?.split(/[\\/]/).pop()?.toLowerCase() || '';
+    const subPlaylistItems: NativeMenuItem[] = [];
+
+    if (songFname) {
+      for (const pl of playlistCandidates) {
+        if (!pl.fnames.has(songFname)) {
+          subPlaylistItems.push({
+            key: `add_pl_single:::${pl.id}`,
+            title: pl.name,
+            icon: pl.isSmart ? 'bolt' : 'music.note.list',
+            parentKey: 'add_pl',
+          });
+        }
+      }
+    }
+
+    subPlaylistItems.push({
+      key: 'add_pl_bulk',
+      title: bulkAddLabel,
+      icon: 'checklist',
+      dividerBefore: subPlaylistItems.length > 0 ? 'true' : 'false',
+      parentKey: 'add_pl',
+    });
+
+    return [
+      {
+        key: 'add_pl',
+        title: addToPlaylistLabel,
+        icon: 'plus.circle',
+        isSubmenu: 'true',
+      },
+      ...subPlaylistItems,
+      ...baseMenuItems,
+    ];
+  }, [isSelectionMode, item?.musicFilename, playlistCandidates, bulkAddLabel, addToPlaylistLabel, baseMenuItems]);
 
   const handleNativeSelect = useCallback(
     (e: { nativeEvent: { key: string } }) => {
@@ -156,7 +207,7 @@ export const ManageDataRow = React.memo<ManageDataRowProps>(({
         Platform.OS === 'ios' ? (
           <View collapsable={false} style={{ width: 38, height: 38, flexShrink: 0 }}>
             <NativeMenuButton
-              items={nativeMenuItems}
+              items={rowMenuItems}
               iconName="ellipsis"
               iconSize={16}
               iconColor={dynamicStyles.text}

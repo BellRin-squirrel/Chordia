@@ -25,15 +25,9 @@ import {
   addSongLibraryUpdateListener,
   EqualizerApplyPayload,
   setSoundCheckGain,
-  setAppVolumeMultiplierNative
+  getNativeModule,
 } from '../utils/equalizer';
 import { gainDbToPlaybackVolume, getSoundCheckGain } from '../utils/soundCheck';
-import { 
-  getAppVolumeSetting, 
-  addAppVolumeChangeListener, 
-  VolumeMultiplierSetting, 
-  DEFAULT_VOLUME_SETTING 
-} from '../utils/appVolume';
 
 export type { PlayCollectionContext, FocusPlaybackSnapshot };
 
@@ -60,7 +54,6 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
 
   const soundCheckEnabledRef = useRef(soundCheckEnabled);
   const audioEngineRef = useRef<AudioEngineType>(audioEngine);
-  const appVolumeSettingRef = useRef<VolumeMultiplierSetting>(DEFAULT_VOLUME_SETTING);
   const isEQEnabledRef = useRef<boolean>(false);
 
   const expectedTrackUriRef = useRef<string | null>(null);
@@ -93,14 +86,8 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
 
   const applySoundCheckForSong = async (song: any) => {
     const requestId = ++soundCheckRequestRef.current;
-    const volSetting = appVolumeSettingRef.current;
-    const multiplier = volSetting.multiplier;
     const currentSoundCheck = soundCheckEnabledRef.current;
     const currentEngine = audioEngineRef.current;
-
-    const hasNativeMultiplier = setAppVolumeMultiplierNative(multiplier);
-    const boostDb = multiplier > 1.0 ? 20 * Math.log10(multiplier) : 0;
-    const attenuationVolume = multiplier <= 1.0 ? multiplier : 1.0;
 
     let soundCheckDb = 0;
     if (currentSoundCheck) {
@@ -114,39 +101,29 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
     }
 
     if (Platform.OS === 'ios' && iosEq.isIOSEQActiveRef.current) {
-      if (hasNativeMultiplier) {
-        setSoundCheckGain(soundCheckDb);
-      } else {
-        const volDb = multiplier !== 1.0 ? 20 * Math.log10(multiplier) : 0;
-        setSoundCheckGain(soundCheckDb + volDb);
-      }
+      setSoundCheckGain(soundCheckDb);
       return;
     }
 
-    const basePlaybackVolume = currentSoundCheck ? gainDbToPlaybackVolume(soundCheckDb) : 1.0;
-    const finalPlaybackVolume = Math.min(1.0, Math.max(0, basePlaybackVolume * attenuationVolume));
+    const playbackVolume = currentSoundCheck ? gainDbToPlaybackVolume(soundCheckDb) : 1.0;
 
     if (Platform.OS === 'android' && currentEngine === 'rntp') {
-      if (currentSoundCheck || multiplier !== 1.0 || isEQEnabledRef.current || song?.customEqualizer) {
+      if (currentSoundCheck || isEQEnabledRef.current || song?.customEqualizer) {
         await rntp.syncAndroidEqualizerSession(song);
         if (requestId !== soundCheckRequestRef.current) return;
       }
-      if (hasNativeMultiplier) {
-        setSoundCheckGain(soundCheckDb);
-      } else {
-        setSoundCheckGain(soundCheckDb + boostDb);
-      }
+      setSoundCheckGain(soundCheckDb);
       try {
-        await TrackPlayer.setVolume(finalPlaybackVolume);
+        await TrackPlayer.setVolume(playbackVolume);
       } catch (e) {}
     } else if (currentEngine === 'rntp') {
-      setSoundCheckGain(hasNativeMultiplier ? soundCheckDb : soundCheckDb + boostDb);
+      setSoundCheckGain(soundCheckDb);
       try {
-        await TrackPlayer.setVolume(finalPlaybackVolume);
+        await TrackPlayer.setVolume(playbackVolume);
       } catch (e) {}
     } else if (expoAudio.expoAudioPlayerRef.current) {
-      setSoundCheckGain(hasNativeMultiplier ? soundCheckDb : soundCheckDb + boostDb);
-      expoAudio.expoAudioPlayerRef.current.volume = finalPlaybackVolume;
+      setSoundCheckGain(soundCheckDb);
+      expoAudio.expoAudioPlayerRef.current.volume = playbackVolume;
     }
   };
 
@@ -244,7 +221,6 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
 
   const focusEngine = useFocusAudioEngine({
     soundCheckEnabledRef,
-    appVolumeSettingRef,
     isEQEnabledRef,
     onTrackChange: (song, index, queue) => {
       queueMgr.setCurrentSong(song);
@@ -288,15 +264,16 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
 
     (async () => {
       try {
+        await AsyncStorage.removeItem('chordia_app_volume_multiplier_setting');
+        try {
+          getNativeModule()?.setAppVolumeMultiplier?.(1.0);
+        } catch (e) {}
+
         await initEqualizer(0);
         const baseEq = await getStoredEqualizerBaseSettings();
         isEQEnabledRef.current = baseEq.enabled;
         iosEq.isIOSEQActiveRef.current = Platform.OS === 'ios' && baseEq.enabled;
         applyEqualizerSettings(baseEq, false);
-
-        const volSetting = await getAppVolumeSetting();
-        appVolumeSettingRef.current = volSetting;
-        setAppVolumeMultiplierNative(volSetting.multiplier);
       } catch (e) {}
     })();
 
@@ -347,14 +324,11 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
     const targetSeconds = startPositionMs > 0 ? startPositionMs / 1000 : 0;
     const engineToUse = targetEngine || audioEngineRef.current;
 
-    // ベース設定を読み込み、無効時はカスタムEQ無視、有効時は曲ごとのカスタムEQを優先適用
     const baseEq = await getStoredEqualizerBaseSettings();
     isEQEnabledRef.current = baseEq.enabled;
     const effectiveEq = resolveEffectiveEqualizer(baseEq, song);
 
-    const hasVolumeSetting = appVolumeSettingRef.current.multiplier !== 1.0;
-
-    if (Platform.OS === 'ios' && (baseEq.enabled || soundCheckEnabledRef.current || hasVolumeSetting)) {
+    if (Platform.OS === 'ios' && (baseEq.enabled || soundCheckEnabledRef.current)) {
       expectedTrackUriRef.current = null;
       iosEq.isIOSEQActiveRef.current = true;
       expoAudio.clearExpoResources();
@@ -509,7 +483,6 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
   const loadAndPlayInternalRef = useRef(loadAndPlayInternal);
   loadAndPlayInternalRef.current = loadAndPlayInternal;
 
-  // 楽曲情報の編集保存（カスタムEQやISRC変更）を再生中の曲・キューへ即時反映
   useEffect(() => {
     const unsub = addSongLibraryUpdateListener((updatedSongs) => {
       if (!Array.isArray(updatedSongs) || updatedSongs.length === 0) return;
@@ -550,45 +523,10 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
   }, []);
 
   useEffect(() => {
-    const unsub = addAppVolumeChangeListener((newSetting) => {
-      appVolumeSettingRef.current = newSetting;
-
-      if (focusEngine.isFocusActiveRef.current) {
-        setAppVolumeMultiplierNative(newSetting.multiplier);
-        return;
-      }
-
-      const cur = queueMgr.currentSongRef.current;
-      if (!cur) return;
-
-      if (Platform.OS === 'ios' && isPlayingRef.current) {
-        const hasVolAdjustment = newSetting.multiplier !== 1.0;
-        const shouldBeIOSEQ = isEQEnabledRef.current || soundCheckEnabledRef.current || hasVolAdjustment;
-        if (shouldBeIOSEQ !== iosEq.isIOSEQActiveRef.current) {
-          void (async () => {
-            let posMs = 0;
-            if (iosEq.isIOSEQActiveRef.current) posMs = iosEq.getPositionIOS() * 1000;
-            else if (audioEngineRef.current === 'rntp') {
-              try { posMs = (await TrackPlayer.getPosition()) * 1000; } catch (e) {}
-            } else posMs = expoAudio.playbackStatusExpo.positionMillis || 0;
-            loadAndPlayInternalRef.current(cur, queueMgr.activeQueueRef.current, queueMgr.indexRef.current, posMs, true, undefined, true);
-          })();
-          return;
-        }
-      }
-
-      void applySoundCheckForSongRef.current(cur);
-    });
-
-    return () => unsub();
-  }, []);
-
-  useEffect(() => {
     if (focusEngine.isFocusActiveRef.current) return;
     const current = queueMgr.currentSongRef.current;
     if (!current || !isPlayingRef.current) return;
-    const hasVolumeSetting = appVolumeSettingRef.current.multiplier !== 1.0;
-    if (Platform.OS === 'ios' && (soundCheckEnabled || iosEq.isIOSEQActiveRef.current || hasVolumeSetting)) {
+    if (Platform.OS === 'ios' && (soundCheckEnabled || iosEq.isIOSEQActiveRef.current)) {
       void (async () => {
         let positionMs = 0;
         if (iosEq.isIOSEQActiveRef.current) positionMs = iosEq.getPositionIOS() * 1000;
@@ -611,7 +549,6 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
       const current = queueMgr.currentSongRef.current;
       if (!current) return;
 
-      // 無効時はカスタムEQを無視してオフ、有効時は曲のカスタムEQを優先適用
       const effective = resolveEffectiveEqualizer(payload, current);
       applyEqualizerSettings(effective, false);
 
@@ -621,8 +558,7 @@ export const useAudioPlayer = (soundCheckEnabled = false) => {
       }
 
       if (Platform.OS === 'ios') {
-        const hasVolAdjustment = appVolumeSettingRef.current.multiplier !== 1.0;
-        const shouldBeIOSEQ = payload.enabled || soundCheckEnabledRef.current || hasVolAdjustment;
+        const shouldBeIOSEQ = payload.enabled || soundCheckEnabledRef.current;
         const needsEngineSwitch = (shouldBeIOSEQ !== iosEq.isIOSEQActiveRef.current);
 
         if (!needsEngineSwitch) {

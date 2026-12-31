@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { 
-  View, Text, TouchableOpacity, ActivityIndicator, 
+  View, Text, ActivityIndicator, 
   KeyboardAvoidingView, Platform, TouchableWithoutFeedback, 
   Keyboard, ScrollView, useWindowDimensions, StyleSheet
 } from 'react-native';
@@ -31,6 +31,7 @@ import { SyncConflictModal } from './sync/SyncConflictModal';
 import { SyncModals } from './sync/SyncModals';
 import { GlassActionButton } from './ui/GlassActionButton';
 import { GlassTextInput } from './ui/GlassTextInput';
+import { LiquidSegmentedControl } from './ui/LiquidSegmentedControl';
 
 export const SyncScreen = ({ 
   dynamicStyles, themeColor, themeTextColor, syncStage, setSyncStage, 
@@ -350,46 +351,35 @@ export const SyncScreen = ({
             paddingLeft: Math.max(insets?.left || 0, 10),
             paddingRight: Math.max(insets?.right || 0, 10),
           }}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           contentContainerStyle={{ padding: 20, paddingBottom: bottomPadding }}
         >
+          {/* 画面上部タブバー（スライド＆タップ対応） */}
+          <LiquidSegmentedControl
+            items={[
+              { key: 'LAN', label: t('sync_mode_lan', language) },
+              { key: 'WAN', label: t('sync_mode_wan', language) },
+              { key: 'LOCAL', label: t('sync_mode_local', language) },
+            ]}
+            selectedKey={syncMode}
+            onSelect={(key) => {
+              Keyboard.dismiss();
+              setSyncMode(key as 'LAN' | 'WAN' | 'LOCAL');
+            }}
+            themeColor={themeColor}
+            selectedTextColor={textColor}
+            unselectedTextColor={dynamicStyles.text}
+            cardColor={dynamicStyles.card}
+            borderColor={dynamicStyles.border}
+            isDark={isDark}
+            height={44}
+            apportionsByContent={true}
+            style={{ marginBottom: 12 }}
+          />
+
           <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
             <View>
-              {/* 画面上部タブバー */}
-              <View style={{ flexDirection: 'row', backgroundColor: useLiquidGlass ? 'transparent' : dynamicStyles.card, borderRadius: 15, padding: 4, marginBottom: 12, borderWidth: useLiquidGlass ? 0 : 1, borderColor: dynamicStyles.border, overflow: 'hidden' }}>
-                {useLiquidGlass && (
-                  <GlassView
-                    pointerEvents="none"
-                    glassEffectStyle="regular"
-                    colorScheme={isDark ? 'dark' : 'light'}
-                    style={StyleSheet.absoluteFill}
-                  />
-                )}
-                <TouchableOpacity 
-                  style={{ flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 12, backgroundColor: syncMode === 'LAN' ? themeColor : 'transparent' }}
-                  onPress={() => setSyncMode('LAN')}
-                >
-                  <Text style={{ color: syncMode === 'LAN' ? textColor : dynamicStyles.text, fontWeight: 'bold', fontSize: 13 }} numberOfLines={1}>
-                    {t('sync_mode_lan', language)}
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity 
-                  style={{ flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 12, backgroundColor: syncMode === 'WAN' ? themeColor : 'transparent' }}
-                  onPress={() => setSyncMode('WAN')}
-                >
-                  <Text style={{ color: syncMode === 'WAN' ? textColor : dynamicStyles.text, fontWeight: 'bold', fontSize: 13 }} numberOfLines={1}>
-                    {t('sync_mode_wan', language)}
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity 
-                  style={{ flex: 1.1, paddingVertical: 10, alignItems: 'center', borderRadius: 12, backgroundColor: syncMode === 'LOCAL' ? themeColor : 'transparent' }}
-                  onPress={() => setSyncMode('LOCAL')}
-                >
-                  <Text style={{ color: syncMode === 'LOCAL' ? textColor : dynamicStyles.text, fontWeight: 'bold', fontSize: 13 }} numberOfLines={1}>
-                    {t('sync_mode_local', language)}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
               {/* タブ直下の説明文 */}
               <View style={{ paddingHorizontal: 12, paddingBottom: 16, alignItems: 'center' }}>
                 <Text style={{ color: dynamicStyles.subText, fontSize: 13, lineHeight: 19, textAlign: 'center' }}>
