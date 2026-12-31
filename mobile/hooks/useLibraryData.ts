@@ -22,6 +22,7 @@ export const useLibraryData = () => {
   const [showSyncTab, setShowSyncTab] = useState(true);
   const [showPlaylistTypeIcon, setShowPlaylistTypeIcon] = useState(true);
   const [soundCheckEnabled, setSoundCheckEnabled] = useState(false);
+  const [showResetMenu, setShowResetMenu] = useState(false);
 
   const [language, setLanguage] = useState<LanguageCode>('ja');
   const [isLanguageSelected, setIsLanguageSelected] = useState<boolean | null>(null);
@@ -57,6 +58,7 @@ export const useLibraryData = () => {
         const focusState = await AsyncStorage.getItem('show_focus_tab');
         const syncState = await AsyncStorage.getItem('show_sync_tab');
         const iconState = await AsyncStorage.getItem('show_playlist_type_icon');
+        const resetState = await AsyncStorage.getItem('show_reset_menu');
         const savedLang = await AsyncStorage.getItem('app_language');
         const savedAppearanceMode = await AsyncStorage.getItem('appearance_mode');
         const savedSoundCheck = await AsyncStorage.getItem('chordia_sound_check_enabled');
@@ -98,6 +100,7 @@ export const useLibraryData = () => {
         if (focusState !== null) setShowFocusTab(focusState === 'true');
         if (syncState !== null) setShowSyncTab(syncState === 'true');
         if (iconState !== null) setShowPlaylistTypeIcon(iconState === 'true');
+        if (resetState !== null) setShowResetMenu(resetState === 'true');
         if (savedAppearanceMode === 'system' || savedAppearanceMode === 'light' || savedAppearanceMode === 'dark') {
           setAppearanceMode(savedAppearanceMode);
         }
@@ -159,6 +162,11 @@ export const useLibraryData = () => {
     await AsyncStorage.setItem('show_playlist_type_icon', newValue ? 'true' : 'false');
   };
 
+  const toggleShowResetMenu = async (newValue: boolean) => {
+    setShowResetMenu(newValue);
+    await AsyncStorage.setItem('show_reset_menu', newValue ? 'true' : 'false');
+  };
+
   const changeLanguage = async (newLang: LanguageCode) => {
     setLanguage(newLang);
     setIsLanguageSelected(true);
@@ -175,12 +183,53 @@ export const useLibraryData = () => {
     await AsyncStorage.setItem('chordia_sound_check_enabled', enabled ? 'true' : 'false');
   };
 
+  const resetAllSettingsToDefault = async () => {
+    setThemeR(79);
+    setThemeG(70);
+    setThemeB(229);
+    setIsCustomTheme(false);
+    setBgMixRatio(12);
+    setAppearanceMode('system');
+    setSoundCheckEnabled(false);
+    setShowFocusTab(true);
+    setShowSyncTab(true);
+    setShowPlaylistTypeIcon(true);
+    setShowResetMenu(false);
+    setRecentColors([]);
+    setIsLanguageSelected(false);
+
+    const keysToRemove = [
+      'app_language',
+      'theme_r',
+      'theme_g',
+      'theme_b',
+      'is_custom_theme',
+      'recent_colors',
+      'bg_mix_ratio',
+      'appearance_mode',
+      'chordia_sound_check_enabled',
+      'show_focus_tab',
+      'show_sync_tab',
+      'show_playlist_type_icon',
+      'show_reset_menu',
+      'audioEngine',
+      'chordia_equalizer_settings',
+    ];
+
+    for (const key of keysToRemove) {
+      try {
+        await AsyncStorage.removeItem(key);
+      } catch (e) {}
+    }
+  };
+
   return { 
     isDark, appearanceMode, changeAppearanceMode, soundCheckEnabled, changeSoundCheckEnabled, dynamicStyles, themeColor, themeTextColor, themeR, themeG, themeB, bgMixRatio, changeBgMixRatio, isCustomTheme,
     recentColors, showRGBModal, setShowRGBModal, setThemeR, setThemeG, setThemeB, 
     setIsCustomTheme, localLibrary, setLocalLibrary, localPlaylists, setLocalPlaylists, 
     saveColor, applyCustomColor, showFocusTab, toggleFocusTab, showSyncTab, toggleSyncTab,
     showPlaylistTypeIcon, toggleShowPlaylistTypeIcon,
-    language, isLanguageSelected, changeLanguage
+    showResetMenu, setShowResetMenu, toggleShowResetMenu,
+    language, isLanguageSelected, changeLanguage, resetAllSettingsToDefault,
   };
 };

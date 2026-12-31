@@ -34,7 +34,7 @@ import {
   notifySongLibraryUpdated,
 } from '../utils/equalizer';
 
-import { LibraryMenuView } from './library/LibraryMenuView';
+import { LibraryMenuView, LibraryTabletSidebar, LibraryTabletHomeView } from './library/LibraryMenuView';
 import { LibraryCategoryView } from './library/LibraryCategoryView';
 import { LibrarySongListView } from './library/LibrarySongListView';
 import { LibraryModals } from './library/LibraryModals';
@@ -111,8 +111,12 @@ export const Library = ({
   const { width, height } = useWindowDimensions();
   const isLandscape = width > height;
   const isPad = Platform.OS === 'ios' && Platform.isPad;
-  const padTopOffset = isPad ? 36 : 8;
+  const isTabletSplit = (Platform.OS === 'ios' ? Platform.isPad : Math.min(width, height) >= 600) && width >= 680;
+  const leftPaneBaseWidth = isTabletSplit ? Math.min(340, Math.max(260, Math.round(width * 0.32))) : width;
+  const leftPaneTotalWidth = isTabletSplit ? leftPaneBaseWidth + (insets?.left || 0) : width;
+  const detailPaneWidth = isTabletSplit ? Math.max(300, width - leftPaneTotalWidth) : width;
 
+  const padTopOffset = isPad ? 36 : 8;
   const libraryBgColor = dynamicStyles.screenBg || (isDark ? '#000000' : '#ffffff');
   const contrastTextColor = getContrastTextColor(themeColor);
 
@@ -120,6 +124,7 @@ export const Library = ({
     ? Math.max(insets?.top || 0, 20) + (isPad ? 28 : 16)
     : Math.max((insets?.top || 0) + (isPad ? 95 : 75), height * 0.16);
 
+  const [tabletSection, setTabletSection] = useState<'HOME' | 'PLAYLISTS' | 'ALBUMS' | 'ARTISTS'>('HOME');
   const [navStack, setNavStack] = useState<string[]>(['MENU']);
   const navAnim = useRef(new Animated.Value(0)).current;
   const isNavAnimating = useRef(false);
@@ -203,8 +208,15 @@ export const Library = ({
 
   const safePadding = {
     paddingBottom: (isLandscape ? 50 : 180) + (insets?.bottom || 0),
-    paddingLeft: isLandscape ? Math.max(insets?.left || 0, 16) : 0,
-    paddingRight: isLandscape ? Math.max(insets?.right || 0, 16) : 0,
+    paddingLeft: isTabletSplit ? 16 : (isLandscape ? Math.max(insets?.left || 0, 16) : 0),
+    paddingRight: (isTabletSplit || isLandscape) ? Math.max(insets?.right || 0, 16) : 0,
+    headerHeight: 44 + (insets?.top || 0) + padTopOffset,
+  };
+
+  const leftSafePadding = {
+    paddingBottom: (isLandscape ? 50 : 180) + (insets?.bottom || 0),
+    paddingLeft: Math.max(insets?.left || 0, 16),
+    paddingRight: 16,
   };
 
   useEffect(() => {
@@ -305,7 +317,15 @@ export const Library = ({
 
   useEffect(() => {
     if (resetTrigger && resetTrigger > 0) {
-      if (navStack.length > 1) {
+      if (isTabletSplit) {
+        setTabletSection('HOME');
+        setNavStack(['MENU']);
+        navAnim.setValue(0);
+        panX.setValue(0);
+        setSearchQuery('');
+        setIsSearching(false);
+        setSongListSelectionResetTrigger(prev => prev + 1);
+      } else if (navStack.length > 1) {
         Keyboard.dismiss();
         setSearchQuery('');
         setIsSearching(false);
@@ -325,7 +345,7 @@ export const Library = ({
         });
       }
     }
-  }, [resetTrigger]);
+  }, [resetTrigger, isTabletSplit]);
 
   const openActionSheet = (song: any) => {
     setActionSheetSong(song);
@@ -362,7 +382,7 @@ export const Library = ({
     setArtistsList(Array.from(artMap.entries()).map(([n, ss]) => ({ artistName: n, coverArt: [...(ss as any[])].sort((x: any, y: any) => (x.title || '').localeCompare(y.title || '', 'ja'))[0]?.localImageUri })));
   }, [localLibrary]);
 
-  useEffect(() => { loadHistory(); }, [currentSong, navStack]);
+  useEffect(() => { loadHistory(); }, [currentSong, navStack, tabletSection]);
 
   const loadHistory = async () => {
     const rs = await AsyncStorage.getItem('recently_played_songs');
@@ -642,7 +662,7 @@ export const Library = ({
             AsyncStorage.setItem(PINNED_PLAYLISTS_KEY, JSON.stringify(nextPins)).catch(() => {});
           }
           syncMusicAndPlaylistsToCloud();
-          if (navStack.length > 2 && currentSelectionType === 'PLAYLIST' && currentPlaylist?.id === targetPl.id) {
+          if (navStack.length > (isTabletSplit ? 1 : 2) && currentSelectionType === 'PLAYLIST' && currentPlaylist?.id === targetPl.id) {
             popView();
           }
         }
@@ -1034,24 +1054,38 @@ export const Library = ({
     }
   };
 
-  const currentProgress = Animated.subtract(navAnim, Animated.divide(panX, width));
+  const currentProgress = Animated.subtract(navAnim, Animated.divide(panX, detailPaneWidth));
   const layerBorderStyle = { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.15)' };
-  const layer1Translate = currentProgress.interpolate({ inputRange: [0, 1, 2], outputRange: [0, -width * 0.25, -width * 0.25], extrapolate: 'clamp' });
+  const layer1Translate = currentProgress.interpolate({ inputRange: [0, 1, 2], outputRange: [0, -detailPaneWidth * 0.25, -detailPaneWidth * 0.25], extrapolate: 'clamp' });
   const layer1Darken = currentProgress.interpolate({ inputRange: [0, 1, 2], outputRange: [0, 0.4, 0.4], extrapolate: 'clamp' });
-  const layer2Translate = currentProgress.interpolate({ inputRange: [0, 1, 2], outputRange: [width, 0, -width * 0.25], extrapolate: 'clamp' });
+  const layer2Translate = currentProgress.interpolate({ inputRange: [0, 1, 2], outputRange: [detailPaneWidth, 0, -detailPaneWidth * 0.25], extrapolate: 'clamp' });
   const layer2Darken = currentProgress.interpolate({ inputRange: [0, 1, 2], outputRange: [0, 0, 0.4], extrapolate: 'clamp' });
-  const layer3Translate = currentProgress.interpolate({ inputRange: [1, 2], outputRange: [width, 0], extrapolate: 'clamp' });
+  const layer3Translate = currentProgress.interpolate({ inputRange: [1, 2], outputRange: [detailPaneWidth, 0], extrapolate: 'clamp' });
 
   const pushView = (view: string) => {
     if (isNavAnimating.current) return;
     isNavAnimating.current = true;
-    const next = navStack.length;
-    setNavStack([...navStack, view]);
+    const baseStack = isTabletSplit ? [tabletSection] : navStack;
+    const nextStack = [...baseStack, view];
+    const next = nextStack.length - 1;
+    setNavStack(nextStack);
     Animated.spring(navAnim, { toValue: next, useNativeDriver: true, stiffness: 300, damping: 30, mass: 0.8, overshootClamping: true }).start(() => { isNavAnimating.current = false; });
   };
 
+  const selectTabletSection = (sec: 'HOME' | 'PLAYLISTS' | 'ALBUMS' | 'ARTISTS') => {
+    if (isNavAnimating.current) return;
+    setTabletSection(sec);
+    panX.setValue(0);
+    setSearchQuery('');
+    setIsSearching(false);
+    setSongListSelectionResetTrigger(prev => prev + 1);
+    setNavStack([sec]);
+    navAnim.setValue(0);
+  };
+
   const popView = () => {
-    if (isNavAnimating.current || navStack.length <= 1) return;
+    const minLen = isTabletSplit ? 1 : 1;
+    if (isNavAnimating.current || navStack.length <= minLen) return;
     isNavAnimating.current = true;
     panX.setValue(0); setSearchQuery(''); setIsSearching(false); Keyboard.dismiss();
     setSongListSelectionResetTrigger(prev => prev + 1);
@@ -1071,8 +1105,15 @@ export const Library = ({
     } else if (type === 'ARTIST') {
       setCurrentArtist(data);
     }
-    setNavStack(['MENU', category, 'SONG_LIST']);
-    Animated.spring(navAnim, { toValue: 2, useNativeDriver: true, stiffness: 300, damping: 30, mass: 0.8, overshootClamping: true }).start();
+
+    if (isTabletSplit) {
+      setTabletSection(category);
+      setNavStack([category, 'SONG_LIST']);
+      navAnim.setValue(1);
+    } else {
+      setNavStack(['MENU', category, 'SONG_LIST']);
+      Animated.spring(navAnim, { toValue: 2, useNativeDriver: true, stiffness: 300, damping: 30, mass: 0.8, overshootClamping: true }).start();
+    }
   };
 
   useEffect(() => {
@@ -1091,12 +1132,12 @@ export const Library = ({
   const onHandlerStateChange = (event: any) => {
     const { state, translationX, velocityX } = event.nativeEvent;
     if (state === State.END || state === State.CANCELLED) {
-      if (translationX > width / 4 || velocityX > 300) {
+      if (translationX > detailPaneWidth / 4 || velocityX > 300) {
         if (isNavAnimating.current) return;
         isNavAnimating.current = true;
         Keyboard.dismiss(); setSearchQuery(''); setIsSearching(false);
         setSongListSelectionResetTrigger(prev => prev + 1);
-        Animated.timing(panX, { toValue: width, duration: 250, easing: Easing.out(Easing.poly(4)), useNativeDriver: true }).start(() => {
+        Animated.timing(panX, { toValue: detailPaneWidth, duration: 250, easing: Easing.out(Easing.poly(4)), useNativeDriver: true }).start(() => {
           const nextStack = navStack.slice(0, -1);
           setNavStack(nextStack); panX.setValue(0); navAnim.setValue(nextStack.length - 1);
           isNavAnimating.current = false;
@@ -1143,66 +1184,69 @@ export const Library = ({
     );
   };
 
-  const renderHeader = (title: string, rightElement?: React.ReactNode, hideTitle?: boolean) => (
-    <View
-      pointerEvents="box-none"
-      style={[
-        styles.navHeader,
-        {
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          right: 0,
-          zIndex: 20,
-          backgroundColor: 'transparent',
-          paddingTop: (insets?.top || 0) + padTopOffset,
-          height: 44 + (insets?.top || 0) + padTopOffset,
-          paddingLeft: isLandscape ? Math.max(insets?.left || 0, 15) : 15,
-          paddingRight: isLandscape ? Math.max(insets?.right || 0, 15) : 15,
-        },
-      ]}
-    >
-      <View pointerEvents="box-none" style={[styles.navHeaderLeft, { backgroundColor: 'transparent' }]}>
-        {navStack.length > 1 && (
-          renderBackButton(popView)
-        )}
-      </View>
-      <View
-        pointerEvents="none"
-        style={{
-          flex: 1,
-          minWidth: 0,
-          justifyContent: 'center',
-          alignItems: 'center',
-          backgroundColor: 'transparent',
-          paddingHorizontal: 4,
-          opacity: hideTitle ? 0 : 1,
-        }}
-      >
-        <Text
-          style={[styles.navHeaderTitle, { color: dynamicStyles.text, backgroundColor: 'transparent', flex: 0 }]}
-          numberOfLines={1}
-        >
-          {title}
-        </Text>
-      </View>
+  const renderHeader = (title: string, rightElement?: React.ReactNode, hideTitle?: boolean) => {
+    const showBack = isTabletSplit ? navStack.length > 1 : navStack.length > 1;
+    return (
       <View
         pointerEvents="box-none"
         style={[
-          styles.navHeaderRight,
-          { width: undefined, minWidth: 60, alignItems: 'flex-end', justifyContent: 'center', backgroundColor: 'transparent' },
+          styles.navHeader,
+          {
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            zIndex: 20,
+            backgroundColor: 'transparent',
+            paddingTop: (insets?.top || 0) + padTopOffset,
+            height: 44 + (insets?.top || 0) + padTopOffset,
+            paddingLeft: isTabletSplit ? 16 : (isLandscape ? Math.max(insets?.left || 0, 15) : 15),
+            paddingRight: (isTabletSplit || isLandscape) ? Math.max(insets?.right || 0, 15) : 15,
+          },
         ]}
       >
-        {rightElement}
+        <View pointerEvents="box-none" style={[styles.navHeaderLeft, { backgroundColor: 'transparent' }]}>
+          {showBack && (
+            renderBackButton(popView)
+          )}
+        </View>
+        <View
+          pointerEvents="none"
+          style={{
+            flex: 1,
+            minWidth: 0,
+            justifyContent: 'center',
+            alignItems: 'center',
+            backgroundColor: 'transparent',
+            paddingHorizontal: 4,
+            opacity: hideTitle ? 0 : 1,
+          }}
+        >
+          <Text
+            style={[styles.navHeaderTitle, { color: dynamicStyles.text, backgroundColor: 'transparent', flex: 0 }]}
+            numberOfLines={1}
+          >
+            {title}
+          </Text>
+        </View>
+        <View
+          pointerEvents="box-none"
+          style={[
+            styles.navHeaderRight,
+            { width: undefined, minWidth: 60, alignItems: 'flex-end', justifyContent: 'center', backgroundColor: 'transparent' },
+          ]}
+        >
+          {rightElement}
+        </View>
       </View>
-    </View>
-  );
+    );
+  };
 
   const renderFloatingBackButton = () => (
     <View style={{ 
       position: 'absolute', 
       top: (insets?.top || 0) + (isPad ? 22 : 12), 
-      left: isLandscape ? Math.max(insets?.left || 0, 16) : 16, 
+      left: isTabletSplit ? 16 : (isLandscape ? Math.max(insets?.left || 0, 16) : 16), 
       zIndex: 30 
     }}>
       {renderBackButton(popView)}
@@ -1250,13 +1294,372 @@ export const Library = ({
     songs = songs.filter((song: any) => song.title?.toLowerCase().includes(q) || song.artist?.toLowerCase().includes(q) || song.album?.toLowerCase().includes(q));
   }
 
-  const isInPlaylistSongList = navStack[navStack.length - 1] === 'SONG_LIST' && currentSelectionType === 'PLAYLIST';
+  const isInPlaylistSongList = isTabletSplit
+    ? (navStack.length > 1 && navStack[1] === 'SONG_LIST' && currentSelectionType === 'PLAYLIST')
+    : (navStack.length > 2 && currentSelectionType === 'PLAYLIST');
 
+  const canSwipeBack = isTabletSplit ? navStack.length > 1 : navStack.length > 1;
+
+  const renderTabletDetailContent = () => {
+    if (tabletSection === 'HOME') {
+      return (
+        <LibraryTabletHomeView
+          dynamicStyles={dynamicStyles}
+          themeColor={themeColor}
+          safePadding={safePadding}
+          renderHeader={renderHeader}
+          recentlyPlayedSongs={recentlyPlayedSongs}
+          recentlyPlayedCollections={recentlyPlayedCollections}
+          localLibrary={localLibrary}
+          startQueue={startQueue}
+          saveCollectionToHistory={saveCollectionToHistory}
+          language={language}
+        />
+      );
+    }
+
+    const currentCategory = tabletSection;
+
+    return (
+      <View style={{ flex: 1, backgroundColor: libraryBgColor }}>
+        {/* レイヤー0: カテゴリ一覧 */}
+        <Animated.View style={[
+          StyleSheet.absoluteFill,
+          { zIndex: 1, backgroundColor: libraryBgColor, transform: [{ translateX: navStack.length > 1 ? layer1Translate : 0 }] }
+        ]}>
+          <LibraryCategoryView 
+            category={currentCategory} dynamicStyles={dynamicStyles} themeColor={themeColor} safePadding={safePadding} insets={insets}
+            localPlaylists={localPlaylists} setLocalPlaylists={setLocalPlaylists} albumsList={albumsList} artistsList={artistsList} localLibrary={localLibrary}
+            allSongsCoverUri={allSongsCoverUri}
+            showPlaylistTypeIcon={showPlaylistTypeIcon} setCurrentSelectionType={setCurrentSelectionType} setCurrentPlaylist={setCurrentPlaylist}
+            setCurrentAlbum={setCurrentAlbum} setCurrentArtist={setCurrentArtist} pushView={pushView} renderHeader={renderHeader} isDark={isDark}
+            language={language}
+            playlistMenuActions={playlistMenuActions}
+            activeMorphRowKey={activeMorphPlaylistKey}
+            onOpenPlaylistRowActionSheet={openPlaylistRowActionSheet}
+            pinnedPlaylists={pinnedPlaylists}
+            pinnedAlbums={pinnedAlbums}
+            pinnedArtists={pinnedArtists}
+            onTogglePinPlaylist={togglePinPlaylist}
+            onTogglePinAlbum={togglePinAlbum}
+            onTogglePinArtist={togglePinArtist}
+            onUnpinAllInCategory={handleUnpinAllInCategory}
+            paneWidth={detailPaneWidth}
+            isTabletSplit={true}
+          />
+          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#000', opacity: navStack.length > 1 ? layer1Darken : 0 }]} />
+        </Animated.View>
+
+        {/* レイヤー1: 楽曲一覧 */}
+        {navStack.length > 1 && (
+          <Animated.View style={[
+            StyleSheet.absoluteFill,
+            layerBorderStyle,
+            { zIndex: 2, backgroundColor: libraryBgColor, transform: [{ translateX: layer2Translate }] }
+          ]}>
+            <LibrarySongListView 
+              dynamicStyles={dynamicStyles} themeColor={themeColor} isDark={isDark} isLandscape={isLandscape} height={height} insets={insets}
+              songs={songs} heroArtSource={heroArtSource} heroTitle={heroTitle} hasBlurBackground={heroArtSource !== DEFAULT_ICON}
+              currentSelectionType={currentSelectionType} currentPlaylist={currentPlaylist} showPlaylistTypeIcon={showPlaylistTypeIcon}
+              searchQuery={searchQuery} setSearchQuery={setSearchQuery} isSearching={isSearching} setIsSearching={setIsSearching}
+              startQueue={startQueue} 
+              collectionContext={collectionContext}
+              onPlayCollectionPress={(s: any[], sh: boolean) => {
+                let item: any;
+                if (currentSelectionType === 'PLAYLIST') item = { type: 'PLAYLIST', data: currentPlaylist, id: currentPlaylist.id, art: getPlaylistFirstArt(currentPlaylist, localLibrary) };
+                else if (currentSelectionType === 'ALBUM') item = { type: 'ALBUM', data: currentAlbum, id: `${currentAlbum.album}:::${currentAlbum.artist}`, art: currentAlbum.coverArt ? { uri: currentAlbum.coverArt } : DEFAULT_ICON };
+                else if (currentSelectionType === 'ARTIST') item = { type: 'ARTIST', data: artistsList.find((a: any) => a.artistName === currentArtist), id: currentArtist, art: songs.length > 0 && songs[0].localImageUri ? { uri: songs[0].localImageUri } : DEFAULT_ICON };
+                
+                if (s && s.length > 0 && item) {
+                  saveCollectionToHistory(item);
+                }
+                startQueue(s, undefined, sh, collectionContext);
+              }}
+              openActionSheet={openActionSheet} renderFloatingBackButton={renderFloatingBackButton}
+              flatListRefPortrait={flatListRefPortrait} flatListRefLandscape={flatListRefLandscape}
+              AnimatedMenuButton={AnimatedMenuButton}
+              language={language}
+              playlistMenuActions={playlistMenuActions}
+              onOpenPlaylistRowActionSheet={openPlaylistRowActionSheet}
+              isCurrentPlaylistPinned={
+                currentSelectionType === 'PLAYLIST' &&
+                !!currentPlaylist &&
+                !currentPlaylist.isAll &&
+                pinnedPlaylists.includes(currentPlaylist.id)
+              }
+              onTogglePinPlaylist={togglePinPlaylist}
+              localPlaylists={localPlaylists}
+              localLibrary={localLibrary}
+              allSongsCoverUri={allSongsCoverUri}
+              selectionStartTrigger={songListSelectionStartTrigger}
+              selectionResetTrigger={songListSelectionResetTrigger}
+              paneWidth={detailPaneWidth}
+              isTabletSplit={true}
+              songRowActions={{
+                onAddToPlaylist: (s: any) => setAddToPlaylistSongs([s]),
+                onAddToSinglePlaylist: (s: any, plId: string) => { void handleAddSongsToSinglePlaylist([s], plId); },
+                onAddMultipleToPlaylist: (arr: any[]) => setAddToPlaylistSongs(arr),
+                onAddMultipleToSinglePlaylist: (arr: any[], plId: string) => { void handleAddSongsToSinglePlaylist(arr, plId); },
+                onEditSong: (s: any) => openEditSongModal(s),
+                onViewInfo: (s: any) => setSongInfoModalTarget(s),
+                onRemoveFromPlaylist: (s: any) => handleRemoveSongsFromCurrentPlaylist([s]),
+                onRemoveMultipleFromPlaylist: (arr: any[]) => handleRemoveSongsFromCurrentPlaylist(arr),
+                onDeletePermanently: (s: any) => handleDeleteSongsPermanently([s]),
+                onDeleteMultiplePermanently: (arr: any[]) => handleDeleteSongsPermanently(arr),
+              }}
+              activeMorphSongKey={activeMorphSongKey}
+              onOpenSongRowActionSheet={openSongRowActionSheet}
+            />
+          </Animated.View>
+        )}
+      </View>
+    );
+  };
+
+  if (isTabletSplit) {
+    return (
+      <GestureHandlerRootView style={{ flex: 1, backgroundColor: libraryBgColor }}>
+        <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: libraryBgColor, zIndex: -1 }} />
+
+        <View style={{ flex: 1, flexDirection: 'row' }}>
+          {/* 左ペイン：サイドバー（ホーム・プレイリスト・アルバム・アーティスト ＋ 右上 Chordia Relay） */}
+          <View style={{
+            width: leftPaneTotalWidth,
+            borderRightWidth: StyleSheet.hairlineWidth,
+            borderRightColor: dynamicStyles.border,
+            backgroundColor: libraryBgColor,
+          }}>
+            <LibraryTabletSidebar
+              dynamicStyles={dynamicStyles}
+              themeColor={themeColor}
+              insets={insets}
+              safePadding={leftSafePadding}
+              activeSection={tabletSection}
+              onSelectSection={selectTabletSection}
+              localLibrary={localLibrary}
+              localPlaylists={localPlaylists}
+              startQueue={startQueue}
+              openCollectionSongList={openCollectionSongList}
+              showToast={showToast}
+              language={language}
+            />
+          </View>
+
+          {/* 右ペイン：ホーム または カテゴリ一覧／楽曲一覧 */}
+          <PanGestureHandler
+            activeOffsetX={[-500, 10]}
+            failOffsetY={[-15, 15]}
+            enabled={canSwipeBack && tabletSection !== 'HOME'}
+            onGestureEvent={onGestureEvent}
+            onHandlerStateChange={onHandlerStateChange}
+          >
+            <View style={{ flex: 1, overflow: 'hidden', backgroundColor: libraryBgColor }}>
+              {renderTabletDetailContent()}
+            </View>
+          </PanGestureHandler>
+        </View>
+
+        {/* 楽曲用モーダル群 */}
+        <LibraryModals 
+          dynamicStyles={dynamicStyles} themeColor={themeColor} textColor={contrastTextColor} isDark={isDark} isLandscape={isLandscape} width={detailPaneWidth} insets={insets}
+          actionSheetSong={actionSheetSong} closeActionSheet={closeActionSheet} sheetAnim={sheetAnim}
+          currentSelectionType={currentSelectionType} currentPlaylist={currentPlaylist}
+          handleRemoveFromCurrentPlaylist={(s: any) => handleRemoveSongsFromCurrentPlaylist([s])}
+          handleDeleteSongPermanently={(s: any) => handleDeleteSongsPermanently([s])}
+          songInfoModalTarget={songInfoModalTarget} setSongInfoModalTarget={setSongInfoModalTarget}
+          addToPlaylistSong={addToPlaylistSongs} closeAddToPlaylistModal={closeAddToPlaylistModal} availablePlaylistsForSong={availablePlaylistsForSong}
+          selectedPlaylistsForAdd={selectedPlaylistsForAdd} setSelectedPlaylistsForAdd={setSelectedPlaylistsForAdd} handleAddSongToPlaylists={handleAddSongToPlaylists}
+          editingSong={editingSong} setEditingSong={setEditingSong} editTitle={editTitle} setEditTitle={setEditTitle} editArtist={editArtist} setEditArtist={setEditArtist}
+          editAlbum={editAlbum} setEditAlbum={setEditAlbum} editTrack={editTrack} setEditTrack={setEditTrack} editDisc={editDisc} setEditDisc={setEditDisc}
+          editYear={editYear} setEditYear={setEditYear} editIsrc={editIsrc} setEditIsrc={setEditIsrc} editCustomEq={editCustomEq} setEditCustomEq={setEditCustomEq}
+          editLyric={editLyric} setEditLyric={setEditLyric} saveEditedSong={saveEditedSong}
+          openEditSongModal={openEditSongModal}
+          setAddToPlaylistSong={(val: any) => setAddToPlaylistSongs(Array.isArray(val) ? val : (val ? [val] : []))}
+          setSongInfoModalTargetSongs={setSongInfoModalTarget}
+          showPlaylistTypeIcon={showPlaylistTypeIcon} localLibrary={localLibrary} AnimatedCancelButton={AnimatedCancelButton}
+          language={language}
+        />
+
+        {/* 楽曲長押しモーフモーダル */}
+        <SongRowActionModal
+          target={songRowActionTarget}
+          originLayout={songRowActionOriginRef.current}
+          morphProgress={songMorphProgress}
+          onClose={closeSongRowActionSheet}
+          onPlay={(song) => startQueue(songs, song, undefined, collectionContext)}
+          onAddToPlaylist={(song) => setAddToPlaylistSongs([song])}
+          onEditSong={(song) => openEditSongModal(song)}
+          onViewInfo={(song) => setSongInfoModalTarget(song)}
+          onRemoveFromPlaylist={(song) => handleRemoveSongsFromCurrentPlaylist([song])}
+          onDeletePermanently={(song) => handleDeleteSongsPermanently([song])}
+          showRemoveFromPlaylist={currentSelectionType === 'PLAYLIST' && !currentPlaylist?.isAll}
+          dynamicStyles={dynamicStyles}
+          themeColor={themeColor}
+          isDark={isDark}
+          isLandscape={isLandscape}
+          menuTopOffset={menuTopOffset}
+          width={detailPaneWidth}
+          height={height}
+          insets={insets}
+          language={language}
+        />
+
+        {/* プレイリスト行長押しモーフモーダル */}
+        <PlaylistRowActionModal 
+          target={playlistRowActionTarget}
+          isPinned={
+            !!playlistRowActionTarget &&
+            !playlistRowActionTarget.isAll &&
+            pinnedPlaylists.includes(playlistRowActionTarget.id)
+          }
+          onSelectSongs={
+            isInPlaylistSongList
+              ? () => setSongListSelectionStartTrigger(prev => prev + 1)
+              : undefined
+          }
+          onTogglePin={(pl) => togglePinPlaylist(pl.id)}
+          originLayout={playlistRowActionOriginRef.current}
+          morphProgress={playlistMorphProgress}
+          onClose={closePlaylistRowActionSheet}
+          onOpen={(pl) => {
+            setCurrentSelectionType('PLAYLIST');
+            setCurrentPlaylist(pl);
+            pushView('SONG_LIST');
+          }}
+          onRename={playlistMenuActions.onRename}
+          onChangeCover={playlistMenuActions.onChangeCover}
+          onEditRules={playlistMenuActions.onEditRules}
+          onConvertToNormal={playlistMenuActions.onConvertToNormal}
+          onEditSongs={playlistMenuActions.onEditSongs}
+          onDuplicate={playlistMenuActions.onDuplicate}
+          onDelete={playlistMenuActions.onDelete}
+          localLibrary={localLibrary}
+          dynamicStyles={dynamicStyles}
+          themeColor={themeColor}
+          isDark={isDark}
+          isLandscape={isLandscape}
+          menuTopOffset={menuTopOffset}
+          width={detailPaneWidth}
+          height={height}
+          insets={insets}
+          language={language}
+        />
+
+        {/* プレイリスト カバー画像選択モーダル */}
+        <PlaylistCoverModals 
+          coverPickerTarget={coverPickerTarget}
+          onCloseCoverPicker={() => setCoverPickerTarget(null)}
+          songCoverPickerTarget={songCoverPickerTarget}
+          onCloseSongCoverPicker={() => setSongCoverPickerTarget(null)}
+          onOpenSongCoverPicker={(pl) => setSongCoverPickerTarget(pl)}
+          onPickFromLibrary={pickFromLibrary}
+          onPickFromCamera={pickFromCamera}
+          onPickFromDocuments={pickFromDocuments}
+          onApplyCover={applyCoverImage}
+          allSongsCoverUri={allSongsCoverUri}
+          localLibrary={localLibrary}
+          dynamicStyles={dynamicStyles}
+          themeColor={themeColor}
+          isDark={isDark}
+          insets={insets}
+          language={language}
+        />
+
+        {/* プレイリスト 新規作成・曲編集・リネームモーダル */}
+        <PlaylistEditModals 
+          headerMenuVisible={headerMenuVisible}
+          headerMenuCategory={tabletSection === 'HOME' ? 'PLAYLISTS' : tabletSection}
+          hasPinnedInCategory={
+            tabletSection === 'ALBUMS'
+              ? pinnedAlbums.length > 0
+              : tabletSection === 'ARTISTS'
+                ? pinnedArtists.length > 0
+                : pinnedPlaylists.length > 0
+          }
+          onCloseHeaderMenu={() => setHeaderMenuVisible(false)}
+          onOpenCreatePlaylistName={playlistMenuActions.onOpenCreatePlaylistName}
+          onOpenCreateSmartPlaylist={playlistMenuActions.onOpenCreateSmartPlaylist}
+          onUnpinAllInCategory={() => handleUnpinAllInCategory(tabletSection === 'HOME' ? 'PLAYLISTS' : tabletSection)}
+
+          createNameModalVisible={createNameModalVisible}
+          createNameMode={createNameMode}
+          newPlaylistName={newPlaylistName}
+          setNewPlaylistName={setNewPlaylistName}
+          onCloseCreateNameModal={() => setCreateNameModalVisible(false)}
+          onProceedToSongSelection={() => {
+            if (!newPlaylistName.trim()) { showNativeAlert(t('alert_timer_error_title', language), t('new_playlist_modal_desc', language)); return; }
+            setCreateNameModalVisible(false);
+            if (createNameMode === 'smart') {
+              setSmartEditorConfig({
+                visible: true,
+                mode: 'CREATE',
+                targetPlaylist: null,
+                initialName: newPlaylistName.trim(),
+              });
+            } else {
+              setSelectedSongFilenames(new Set());
+              setSongSearchQuery('');
+              setSelectSongsModalVisible(true);
+            }
+          }}
+
+          selectSongsModalVisible={selectSongsModalVisible}
+          filteredSongsForCreate={filteredSongsForCreate}
+          selectedSongFilenames={selectedSongFilenames}
+          setSelectedSongFilenames={setSelectedSongFilenames}
+          songSearchQuery={songSearchQuery}
+          setSongSearchQuery={setSongSearchQuery}
+          onCloseSelectSongsModal={() => setSelectSongsModalVisible(false)}
+          onCreatePlaylistSave={handleCreatePlaylistSave}
+
+          editSongsTargetPl={editSongsTargetPl}
+          filteredSongsForEdit={filteredSongsForEdit}
+          editSongsSelectedFilenames={editSongsSelectedFilenames}
+          setEditSongsSelectedFilenames={setEditSongsSelectedFilenames}
+          editSongsSearchQuery={editSongsSearchQuery}
+          setEditSongsSearchQuery={setEditSongsSearchQuery}
+          onCloseEditSongsModal={() => setEditSongsTargetPl(null)}
+          onSaveEditPlaylistSongs={handleSaveEditPlaylistSongs}
+
+          renameTarget={renameTarget}
+          renameInput={renameInput}
+          setRenameInput={setRenameInput}
+          onCloseRenameModal={() => setRenameTarget(null)}
+          onSaveRename={handleSaveRename}
+
+          dynamicStyles={dynamicStyles}
+          themeColor={themeColor}
+          isDark={isDark}
+          isLandscape={isLandscape}
+          width={detailPaneWidth}
+          insets={insets}
+          language={language}
+        />
+
+        {/* スマートプレイリスト編集モーダル */}
+        <SmartPlaylistEditorModal 
+          visible={smartEditorConfig.visible}
+          mode={smartEditorConfig.mode}
+          initialPlaylist={smartEditorConfig.targetPlaylist}
+          initialName={smartEditorConfig.initialName}
+          onClose={() => setSmartEditorConfig({ visible: false, mode: 'CREATE', targetPlaylist: null, initialName: '' })}
+          onSave={handleSaveSmartPlaylist}
+          dynamicStyles={dynamicStyles}
+          themeColor={themeColor}
+          isDark={isDark}
+          insets={insets}
+          language={language}
+        />
+      </GestureHandlerRootView>
+    );
+  }
+
+  // スマホ（または小画面）用 1 ペイン表示
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: libraryBgColor }}>
       <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: libraryBgColor, zIndex: -1 }} />
 
-      <PanGestureHandler activeOffsetX={[-500, 10]} failOffsetY={[-15, 15]} enabled={navStack.length > 1} onGestureEvent={onGestureEvent} onHandlerStateChange={onHandlerStateChange}>
+      <PanGestureHandler activeOffsetX={[-500, 10]} failOffsetY={[-15, 15]} enabled={canSwipeBack} onGestureEvent={onGestureEvent} onHandlerStateChange={onHandlerStateChange}>
         <View style={{ flex: 1 }}>
           <Animated.View style={[StyleSheet.absoluteFill, { zIndex: 1, backgroundColor: libraryBgColor, transform: [{ translateX: layer1Translate }] }]}>
             <LibraryMenuView 
@@ -1288,6 +1691,8 @@ export const Library = ({
                 onTogglePinAlbum={togglePinAlbum}
                 onTogglePinArtist={togglePinArtist}
                 onUnpinAllInCategory={handleUnpinAllInCategory}
+                paneWidth={width}
+                isTabletSplit={false}
               />
               <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#000', opacity: layer2Darken }]} />
             </Animated.View>
@@ -1331,6 +1736,8 @@ export const Library = ({
                 allSongsCoverUri={allSongsCoverUri}
                 selectionStartTrigger={songListSelectionStartTrigger}
                 selectionResetTrigger={songListSelectionResetTrigger}
+                paneWidth={width}
+                isTabletSplit={false}
                 songRowActions={{
                   onAddToPlaylist: (s: any) => setAddToPlaylistSongs([s]),
                   onAddToSinglePlaylist: (s: any, plId: string) => { void handleAddSongsToSinglePlaylist([s], plId); },
@@ -1372,7 +1779,7 @@ export const Library = ({
         language={language}
       />
 
-      {/* 楽曲長押しモーフモーダル（Android用） */}
+      {/* 楽曲長押しモーフモーダル */}
       <SongRowActionModal
         target={songRowActionTarget}
         originLayout={songRowActionOriginRef.current}
@@ -1396,7 +1803,7 @@ export const Library = ({
         language={language}
       />
 
-      {/* プレイリスト行長押し（およびAndroidメニュー）モーフモーダル */}
+      {/* プレイリスト行長押しモーフモーダル */}
       <PlaylistRowActionModal 
         target={playlistRowActionTarget}
         isPinned={

@@ -754,6 +754,17 @@ public final class ChordiaNativeMenuModule: Module {
       }
     }
 
+    AsyncFunction("restartApp") { (promise: Promise) in
+      DispatchQueue.main.async {
+        NotificationCenter.default.post(
+          name: NSNotification.Name("RCTTriggerReloadCommandNotification"),
+          object: nil,
+          userInfo: ["reason": "ChordiaReset"]
+        )
+        promise.resolve(true)
+      }
+    }
+
     AsyncFunction("showAlert") { (
       title: String,
       message: String?,

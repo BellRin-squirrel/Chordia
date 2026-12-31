@@ -61,7 +61,60 @@ pub fn sanitize_custom_equalizer(val: Option<&Value>) -> Option<Value> {
     Some(Value::Object(res))
 }
 
-fn is_per_user_install_dir(dir: &Path) -> bool {
+#[cfg(any(target_os = "windows", test))]
+fn is_windows_system_or_appdata_dir(dir: &Path) -> bool {
+    let dir_lower = dir.to_string_lossy().to_lowercase();
+    if dir_lower.contains("windowsapps")
+        || dir_lower.contains(r"\program files\")
+        || dir_lower.ends_with(r"\program files")
+        || dir_lower.contains(r"\program files (x86)\")
+        || dir_lower.ends_with(r"\program files (x86)")
+        || dir_lower.contains(r"\windows\")
+        || dir_lower.ends_with(r"\windows")
+        || dir_lower.contains(r"\appdata\")
+        || dir_lower.ends_with(r"\appdata")
+    {
+        return true;
+    }
+
+    let appdata_roots = [dirs::data_local_dir(), dirs::data_dir()];
+    appdata_roots.into_iter().flatten().any(|root| dir.starts_with(&root))
+}
+
+#[cfg(target_os = "windows")]
+fn has_windows_uninstaller_in_dir(dir: &Path) -> bool {
+    if let Ok(entries) = fs::read_dir(dir) {
+        for entry in entries.filter_map(|e| e.ok()) {
+            if let Some(name) = entry.file_name().to_str() {
+                let lower = name.to_lowercase();
+                if lower.ends_with(".exe") && (lower.starts_with("uninstall") || lower.starts_with("unins")) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+#[cfg(target_os = "windows")]
+fn is_windows_installer_dir(dir: &Path) -> bool {
+    is_windows_system_or_appdata_dir(dir) || has_windows_uninstaller_in_dir(dir)
+}
+
+#[cfg(target_os = "windows")]
+fn can_write_dir(dir: &Path) -> bool {
+    let probe = dir.join(format!(".chordia_write_test_{}", std::process::id()));
+    match fs::OpenOptions::new().write(true).create_new(true).open(&probe) {
+        Ok(file) => {
+            drop(file);
+            let _ = fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+fn is_legacy_per_user_appdata_install_dir(dir: &Path) -> bool {
     let dir_lower = dir.to_string_lossy().to_lowercase();
     #[cfg(target_os = "windows")]
     {
@@ -73,25 +126,14 @@ fn is_per_user_install_dir(dir: &Path) -> bool {
         {
             return false;
         }
+        let appdata_roots = [dirs::data_local_dir(), dirs::data_dir()];
+        return appdata_roots.into_iter().flatten().any(|root| dir.starts_with(&root));
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(not(target_os = "windows"))]
     {
-        if dir_lower.starts_with("/applications/")
-            || dir_lower.starts_with("/system/")
-            || dir_lower.starts_with("/usr/")
-        {
-            return false;
-        }
+        let _ = dir_lower;
+        false
     }
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        if dir_lower.starts_with("/usr/") || dir_lower.starts_with("/opt/") {
-            return false;
-        }
-    }
-
-    let user_roots = [dirs::data_local_dir(), dirs::data_dir(), dirs::home_dir()];
-    user_roots.into_iter().flatten().any(|root| dir.starts_with(&root))
 }
 
 fn copy_missing_dir_recursive(src: &Path, dst: &Path) {
@@ -120,12 +162,12 @@ fn migrate_legacy_exe_dir_data(target_dir: &Path) {
         return;
     }
 
-    let exe_dir = match std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())) {
+    let exe_dir = match std::env::current_exe().ok().and_then(|p| p.parent().map(|d| strip_windows_verbatim_prefix(d))) {
         Some(d) => d,
         None => return,
     };
 
-    if exe_dir == target_dir || !is_per_user_install_dir(&exe_dir) {
+    if exe_dir == target_dir || !is_legacy_per_user_appdata_install_dir(&exe_dir) {
         return;
     }
 
@@ -181,6 +223,18 @@ pub fn get_base_dir() -> PathBuf {
                     }
                     if !temp.pop() {
                         break;
+                    }
+                }
+            }
+
+            #[cfg(target_os = "windows")]
+            {
+                if let Some(exe_dir) = std::env::current_exe()
+                    .ok()
+                    .and_then(|p| p.parent().map(strip_windows_verbatim_prefix))
+                {
+                    if !is_windows_installer_dir(&exe_dir) && can_write_dir(&exe_dir) {
+                        return exe_dir;
                     }
                 }
             }
@@ -720,22 +774,13 @@ mod tests {
     }
 
     #[test]
-    fn test_system_install_dirs_not_treated_as_per_user() {
-        #[cfg(target_os = "windows")]
-        {
-            assert!(!is_per_user_install_dir(Path::new(r"C:\Program Files\Chordia")));
-            assert!(!is_per_user_install_dir(Path::new(r"C:\Program Files\WindowsApps\BellRin.Chordia_5.0.1.0_x64__abc")));
-            if let Some(local_data) = dirs::data_local_dir() {
-                assert!(is_per_user_install_dir(&local_data.join("Chordia")));
-            }
-        }
-        #[cfg(target_os = "macos")]
-        {
-            assert!(!is_per_user_install_dir(Path::new("/Applications/Chordia.app/Contents/MacOS")));
-            if let Some(home) = dirs::home_dir() {
-                assert!(is_per_user_install_dir(&home.join("Applications/Chordia.app/Contents/MacOS")));
-            }
-        }
+    fn test_windows_system_or_appdata_dir_detection() {
+        assert!(is_windows_system_or_appdata_dir(Path::new(r"C:\Program Files\Chordia")));
+        assert!(is_windows_system_or_appdata_dir(Path::new(r"C:\Program Files (x86)\Chordia")));
+        assert!(is_windows_system_or_appdata_dir(Path::new(r"C:\Program Files\WindowsApps\BellRin.Chordia_5.0.1.0_x64__abc")));
+        assert!(is_windows_system_or_appdata_dir(Path::new(r"C:\Users\Test\AppData\Local\Chordia")));
+        assert!(!is_windows_system_or_appdata_dir(Path::new(r"D:\Portable\Chordia")));
+        assert!(!is_windows_system_or_appdata_dir(Path::new(r"C:\Users\Test\Desktop\Chordia")));
     }
 
     #[test]

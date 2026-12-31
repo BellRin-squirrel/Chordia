@@ -66,6 +66,15 @@ export const requestLocalNetworkPermission = async (): Promise<LocalNetworkPermi
   }
 };
 
+export const triggerNativeAppRestart = async (): Promise<void> => {
+  if (Platform.OS !== 'ios') return;
+  const mod = requireOptionalNativeModule<any>('ChordiaNativeMenu');
+  if (!mod?.restartApp) return;
+  try {
+    await mod.restartApp();
+  } catch (e) {}
+};
+
 export const showNativeTextPrompt = async (
   options: NativeTextPromptOptions
 ): Promise<string | null> => {

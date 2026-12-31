@@ -1,7 +1,7 @@
 アプリバージョン変更で変更する箇所
 全て(include beta version)のアップデート
 README.md
-components/SettingsScreen.tsx
+constants/config.ts
 
 それ以外のアップデートは以下も追加
 app.json

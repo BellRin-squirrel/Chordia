@@ -58,6 +58,7 @@ export const InfoSettingsView = ({
   showRGBModal, setShowRGBModal, saveColor, applyCustomColor,
   audioEngine, changeAudioEngine, showFocusTab, toggleFocusTab,
   showSyncTab, toggleSyncTab, showPlaylistTypeIcon, toggleShowPlaylistTypeIcon,
+  showResetMenu = false, toggleShowResetMenu,
   language = 'ja', changeLanguage,
   renderHeader, safePadding, isLandscape, pushView
 }: any) => {
@@ -347,6 +348,26 @@ export const InfoSettingsView = ({
             </View>
             <Ionicons name="chevron-forward" size={20} color={dynamicStyles.subText} />
           </TouchableOpacity>
+
+          <View style={{ height: 1, backgroundColor: dynamicStyles.border, marginHorizontal: 20 }} />
+
+          {/* 初期化機能有効化スイッチ（デフォルト無効） */}
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 20 }}>
+            <View style={{ flex: 1, marginRight: 10 }}>
+              <Text style={{ color: dynamicStyles.text, fontSize: 16, fontWeight: 'bold' }}>
+                {t('reset_menu_toggle', language)}
+              </Text>
+              <Text style={{ color: dynamicStyles.subText, fontSize: 12, marginTop: 4 }}>
+                {t('reset_menu_toggle_desc', language)}
+              </Text>
+            </View>
+            <Switch 
+              value={showResetMenu} 
+              onValueChange={(val) => toggleShowResetMenu && toggleShowResetMenu(val)} 
+              trackColor={{ false: "#767577", true: themeColor }}
+              thumbColor={"#f4f3f4"}
+            />
+          </View>
         </View>
       </ScrollView>
 

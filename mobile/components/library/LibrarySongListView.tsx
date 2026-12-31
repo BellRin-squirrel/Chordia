@@ -443,6 +443,7 @@ export const LibrarySongListView = ({
   songRowActions, activeMorphSongKey, onOpenSongRowActionSheet,
   localPlaylists = [], localLibrary = [], allSongsCoverUri = null,
   selectionStartTrigger = 0, selectionResetTrigger = 0,
+  paneWidth, isTabletSplit = false,
 }: any) => {
 
   const isPlaylist = currentSelectionType === 'PLAYLIST';
@@ -452,6 +453,7 @@ export const LibrarySongListView = ({
   const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
   const isPad = Platform.OS === 'ios' && Platform.isPad;
   const { width } = useWindowDimensions();
+  const effectiveWidth = paneWidth || width;
   const screenBg = dynamicStyles.screenBg || dynamicStyles.bg;
   const collectionBtnColor = isDark ? '#ffffff' : '#000000';
   const previewCardBgColor = dynamicStyles.card || (isDark ? '#1c1c1e' : '#ffffff');
@@ -484,8 +486,12 @@ export const LibrarySongListView = ({
   }, [currentSelectionType, currentPlaylist?.id]);
 
   const topButtonOffset = (insets?.top || 0) + (isPad ? 22 : 12);
-  const rightBaseMargin = Math.max(insets?.right || 0, 16);
-  const leftBackReservedWidth = (isLandscape ? Math.max(insets?.left || 0, 16) : 16) + (isSelectionMode ? 100 : 48 + 12);
+  const rightBaseMargin = (isTabletSplit || isLandscape) ? Math.max(insets?.right || 0, 16) : 16;
+  const leftBackReservedWidth = isSelectionMode
+    ? 100
+    : isTabletSplit
+      ? 16 + 48 + 8
+      : (isLandscape ? Math.max(insets?.left || 0, 16) : 16) + 48 + 12;
 
   const collectionCacheKey = useMemo(() => {
     if (searchQuery && searchQuery.trim().length > 0) return null;
@@ -1121,7 +1127,7 @@ export const LibrarySongListView = ({
       <View style={{
         position: 'absolute',
         top: topButtonOffset,
-        left: isLandscape ? Math.max(insets?.left || 0, 16) : 16,
+        left: isTabletSplit ? 16 : (isLandscape ? Math.max(insets?.left || 0, 16) : 16),
         zIndex: 45,
       }}>
         {Platform.OS === 'ios' ? (
@@ -1198,24 +1204,24 @@ export const LibrarySongListView = ({
 
   const landscapeArtSize = height * 0.4;
   const heroSectionElement = isSearching ? null : (
-    <View style={isLandscape ? { padding: 10, alignItems: 'center', width: '100%' } : styles.plHero}>
+    <View style={(isLandscape && !isTabletSplit) ? { padding: 10, alignItems: 'center', width: '100%' } : styles.plHero}>
       <Image 
         source={heroArtSource} 
-        style={isLandscape ? { width: landscapeArtSize, height: landscapeArtSize, borderRadius: 12 } : styles.plHeroArt} 
+        style={(isLandscape && !isTabletSplit) ? { width: landscapeArtSize, height: landscapeArtSize, borderRadius: 12 } : styles.plHeroArt} 
       />
-      <View style={{ width: '100%', paddingHorizontal: 20, alignItems: 'center', marginTop: isLandscape ? 10 : 15, minWidth: 0, overflow: 'hidden' }}>
+      <View style={{ width: '100%', paddingHorizontal: 20, alignItems: 'center', marginTop: (isLandscape && !isTabletSplit) ? 10 : 15, minWidth: 0, overflow: 'hidden' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', maxWidth: '100%' }}>
           {showPlaylistTypeIcon && isPlaylist && (
-            <Ionicons name={isSmartPlaylist ? "flash" : "musical-notes"} size={isLandscape ? 18 : 22} color={themeColor} style={{ marginRight: 8 }} />
+            <Ionicons name={isSmartPlaylist ? "flash" : "musical-notes"} size={(isLandscape && !isTabletSplit) ? 18 : 22} color={themeColor} style={{ marginRight: 8 }} />
           )}
           <View style={{ flexShrink: 1, minWidth: 0 }}>
-            <MarqueeText text={heroTitle} align="center" style={[styles.plHeroTitle, { color: dynamicStyles.text, marginTop: 0, paddingHorizontal: 0 }, isLandscape && { fontSize: 18 }]} />
+            <MarqueeText text={heroTitle} align="center" style={[styles.plHeroTitle, { color: dynamicStyles.text, marginTop: 0, paddingHorizontal: 0 }, (isLandscape && !isTabletSplit) && { fontSize: 18 }]} />
           </View>
         </View>
         <Text
           style={{
             color: dynamicStyles.subText,
-            fontSize: isLandscape ? 12 : 13,
+            fontSize: (isLandscape && !isTabletSplit) ? 12 : 13,
             fontWeight: '600',
             marginTop: 6,
             textAlign: 'center',
@@ -1351,13 +1357,13 @@ export const LibrarySongListView = ({
         topOffset={topButtonOffset}
         rightBaseMargin={rightBaseMargin}
         leftReservedWidth={leftBackReservedWidth}
-        screenWidth={width}
+        screenWidth={effectiveWidth}
         hasRightMenu={showPlaylistHeaderMenu && !!playlistMenuActions}
         renderRightCapsuleMenu={renderRightCapsulePlaylistMenu}
         renderRightSplitMenu={renderRightSplitPlaylistMenu}
       />
       
-      {isLandscape ? (
+      {(isLandscape && !isTabletSplit) ? (
         <View style={[StyleSheet.absoluteFill, { flexDirection: 'row' }]}>
           {!isSearching && (
             <View style={{ flex: 1, justifyContent: 'center', paddingTop: 10, paddingLeft: Math.max(insets?.left || 0, 16) }}>
@@ -1402,7 +1408,7 @@ export const LibrarySongListView = ({
             updateCellsBatchingPeriod={16}
             windowSize={21}
             removeClippedSubviews={false}
-            style={{ flex: 1 }}
+            style={StyleSheet.absoluteFill}
             keyboardShouldPersistTaps="handled"
             ListHeaderComponent={
               isSelectionMode
@@ -1417,7 +1423,6 @@ export const LibrarySongListView = ({
         </View>
       )}
 
-      {/* Android フォールバック用の複数選択アクションシート */}
       {Platform.OS !== 'ios' && (
         <Modal visible={androidSelectionSheetVisible} transparent animationType="fade" onRequestClose={() => setAndroidSelectionSheetVisible(false)}>
           <TouchableWithoutFeedback onPress={() => setAndroidSelectionSheetVisible(false)}>

@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BlurView } from 'expo-blur';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { ActivityIndicator, Alert, Animated, Modal, Platform, StatusBar, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View, LogBox, AppState } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -14,7 +14,7 @@ import TrackPlayer from 'react-native-track-player';
 import { useAudioPlayer } from '../../hooks/useAudioPlayer';
 import { useLibraryData } from '../../hooks/useLibraryData';
 import { useSync } from '../../hooks/useSync';
-import { requestLocalNetworkPermission } from '../../modules/chordia-native-menu';
+import { requestLocalNetworkPermission, triggerNativeAppRestart } from '../../modules/chordia-native-menu';
 
 import { FocusScreen } from '../../components/FocusScreen';
 import { FullScreenPlayer } from '../../components/FullScreenPlayer';
@@ -57,7 +57,7 @@ try {
   console.warn('[RNTP] registerPlaybackService error:', e);
 }
 
-const AppContent = () => {
+const AppContent = ({ onRestartApp }: { onRestartApp?: () => Promise<void> }) => {
   const [activeTab, setActiveTab] = useState<TabType>('PLAYER');
   const [focusStage, setFocusStage] = useState<FocusStageType>('SETUP');
   
@@ -86,6 +86,7 @@ const AppContent = () => {
     saveColor, applyCustomColor, localLibrary, setLocalLibrary, localPlaylists, setLocalPlaylists,
     showFocusTab, toggleFocusTab, showSyncTab, toggleSyncTab,
     showPlaylistTypeIcon, toggleShowPlaylistTypeIcon,
+    showResetMenu, toggleShowResetMenu, resetAllSettingsToDefault,
     language, isLanguageSelected, changeLanguage
   } = useLibraryData();
 
@@ -131,7 +132,6 @@ const AppContent = () => {
     setMiniPlayerMenuMode('ADD_TO_PLAYLIST');
     setIsMiniPlayerMenuVisible(true);
   };
-
 
   const closeMiniPlayerMenu = () => {
     setIsMiniPlayerMenuVisible(false);
@@ -579,8 +579,8 @@ const AppContent = () => {
             themeR={themeR} 
             themeG={themeG} 
             themeB={themeB} 
-            bgMixRatio={bgMixRatio}
-            changeBgMixRatio={changeBgMixRatio}
+            bgMixRatio={bgMixRatio} 
+            changeBgMixRatio={changeBgMixRatio} 
             recentColors={recentColors} 
             setThemeR={setThemeR} 
             setThemeG={setThemeG} 
@@ -589,10 +589,10 @@ const AppContent = () => {
             setShowRGBModal={setShowRGBModal} 
             saveColor={saveColor} 
             applyCustomColor={applyCustomColor} 
-            appearanceMode={appearanceMode}
-            changeAppearanceMode={changeAppearanceMode}
-            soundCheckEnabled={soundCheckEnabled}
-            changeSoundCheckEnabled={changeSoundCheckEnabled}
+            appearanceMode={appearanceMode} 
+            changeAppearanceMode={changeAppearanceMode} 
+            soundCheckEnabled={soundCheckEnabled} 
+            changeSoundCheckEnabled={changeSoundCheckEnabled} 
             insets={insets} 
             audioEngine={audioEngine} 
             changeAudioEngine={changeAudioEngine} 
@@ -602,6 +602,11 @@ const AppContent = () => {
             toggleSyncTab={toggleSyncTab} 
             showPlaylistTypeIcon={showPlaylistTypeIcon} 
             toggleShowPlaylistTypeIcon={toggleShowPlaylistTypeIcon} 
+            showResetMenu={showResetMenu} 
+            toggleShowResetMenu={toggleShowResetMenu} 
+            resetAllSettingsToDefault={resetAllSettingsToDefault} 
+            stopPlayback={stopPlayback} 
+            onRestartApp={onRestartApp} 
             language={language} 
             changeLanguage={changeLanguage} 
             localLibrary={localLibrary} 
@@ -970,9 +975,18 @@ const AppContent = () => {
 };
 
 export default function App() {
+  const [appReloadKey, setAppReloadKey] = useState(0);
+
+  const handleRestartApp = useCallback(async () => {
+    try {
+      await triggerNativeAppRestart();
+    } catch (e) {}
+    setAppReloadKey((prev) => prev + 1);
+  }, []);
+
   return (
-    <SafeAreaProvider>
-      <AppContent />
+    <SafeAreaProvider key={appReloadKey}>
+      <AppContent onRestartApp={handleRestartApp} />
     </SafeAreaProvider>
   );
 }

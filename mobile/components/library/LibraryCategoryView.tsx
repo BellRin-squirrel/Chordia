@@ -57,9 +57,11 @@ export const LibraryCategoryView = ({
   pinnedPlaylists = [], pinnedAlbums = [], pinnedArtists = [],
   onTogglePinPlaylist, onTogglePinAlbum, onTogglePinArtist,
   onUnpinAllInCategory,
+  paneWidth, isTabletSplit = false,
 }: any) => {
   const { width, height } = useWindowDimensions();
   const isLandscape = width > height;
+  const effectiveWidth = paneWidth || width;
   const libraryBgColor = dynamicStyles.screenBg || (isDark ? '#000000' : '#ffffff');
   const swiftUIColor = toSwiftUIColor(themeColor);
 
@@ -77,8 +79,10 @@ export const LibraryCategoryView = ({
   const padTopOffset = isPad ? 36 : 8;
   const headerTopOffset = (insets?.top || 0) + padTopOffset;
   const headerHeight = 44 + headerTopOffset;
-  const headerRightMargin = isLandscape ? Math.max(insets?.right || 0, 15) : 15;
-  const headerLeftReserved = (isLandscape ? Math.max(insets?.left || 0, 15) : 15) + 48 + 12;
+  const headerRightMargin = (isTabletSplit || isLandscape) ? Math.max(insets?.right || 0, 15) : 15;
+  const headerLeftReserved = isTabletSplit
+    ? 16
+    : (isLandscape ? Math.max(insets?.left || 0, 15) : 15) + 48 + 12;
 
   useEffect(() => {
     setIsCategorySearching(false);
@@ -229,7 +233,6 @@ export const LibraryCategoryView = ({
     [buildCoverSubmenuItems, language]
   );
 
-  // アルバム / アーティスト長押し用のピン止めメニュー
   const pinMenuItem: NativeMenuItem[] = useMemo(
     () => [{ key: 'toggle_pin', title: t('pin_item', language), icon: 'pin' }],
     [language]
@@ -525,7 +528,7 @@ export const LibraryCategoryView = ({
       <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: libraryBgColor, zIndex: -1 }} />
 
       <FlatList
-        key={category}
+        key={`${category}_${isTabletSplit ? 'split' : 'stack'}`}
         data={data}
         numColumns={category === 'ALBUMS' ? 2 : 1}
         keyExtractor={keyExtractor}
@@ -785,7 +788,7 @@ export const LibraryCategoryView = ({
         topOffset={headerTopOffset}
         rightBaseMargin={headerRightMargin}
         leftReservedWidth={headerLeftReserved}
-        screenWidth={width}
+        screenWidth={effectiveWidth}
         hasRightMenu={true}
         renderRightCapsuleMenu={renderCapsuleHeaderMenu}
         renderRightSplitMenu={renderSplitHeaderMenu}

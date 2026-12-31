@@ -34,6 +34,7 @@ import { InfoSettingsView } from './info/InfoSettingsView';
 import { InfoAccountView } from './info/InfoAccountView';
 import { InfoStatisticsView, InfoAllHistoryView, InfoPlaybackHistoryView, InfoRanking7DaysView } from './info/InfoStatisticsView';
 import { InfoManageDataView } from './info/InfoManageDataView';
+import { InfoResetView } from './info/InfoResetView';
 import { InfoEditSongView } from './info/InfoEditSongView';
 import { InfoLicenseView } from './info/InfoLicenseView';
 import { InfoEqualizerView } from './info/InfoEqualizerView';
@@ -89,6 +90,8 @@ export const InfoScreen = ({
   showRGBModal, setShowRGBModal, saveColor, applyCustomColor, 
   insets, audioEngine, changeAudioEngine, showFocusTab, toggleFocusTab, 
   showSyncTab, toggleSyncTab, showPlaylistTypeIcon = true, toggleShowPlaylistTypeIcon,
+  showResetMenu = false, toggleShowResetMenu, resetAllSettingsToDefault, stopPlayback,
+  onRestartApp,
   language = 'ja', changeLanguage,
   localLibrary = [], setLocalLibrary, localPlaylists = [], setLocalPlaylists,
   isDark, isLandscape, resetTrigger
@@ -133,6 +136,7 @@ export const InfoScreen = ({
     { title: t('menu_account', language), icon: 'person-circle-outline' as const, view: 'ACCOUNT', sub: t('menu_account_sub', language) },
     { title: t('menu_statistics', language), icon: 'stats-chart-outline' as const, view: 'STATISTICS', sub: t('menu_statistics_sub', language) },
     { title: t('menu_manage_data', language), icon: 'server-outline' as const, view: 'MANAGE_DATA', sub: t('menu_manage_data_sub', language) },
+    ...(showResetMenu ? [{ title: t('menu_reset', language), icon: 'refresh-circle-outline' as const, view: 'RESET', sub: t('menu_reset_sub', language) }] : []),
     { title: t('menu_license', language), icon: 'document-text-outline' as const, view: 'LICENSE', sub: t('menu_license_sub', language) },
   ];
 
@@ -143,6 +147,18 @@ export const InfoScreen = ({
       panX.setValue(0);
     }
   }, [isTabletSplit, navStack.length]);
+
+  useEffect(() => {
+    if (!showResetMenu && navStack.includes('RESET')) {
+      if (isTabletSplit) {
+        setNavStack(['MENU', 'SETTINGS']);
+        navAnim.setValue(1);
+      } else {
+        setNavStack(['MENU']);
+        navAnim.setValue(0);
+      }
+    }
+  }, [showResetMenu, isTabletSplit, navStack]);
 
   useEffect(() => {
     if (resetTrigger && resetTrigger > 0) {
@@ -410,10 +426,11 @@ export const InfoScreen = ({
               appearanceMode={appearanceMode} changeAppearanceMode={changeAppearanceMode}
               bgMixRatio={bgMixRatio} changeBgMixRatio={changeBgMixRatio}
               soundCheckEnabled={soundCheckEnabled} changeSoundCheckEnabled={changeSoundCheckEnabled}
-              themeR={themeR} themeG={themeG} themeB={themeB} recentColors={recentColors} setThemeR={setThemeR} setThemeG={setThemeG} setThemeB={setThemeB}
+              themeR={themeR} themeG={themeG} themeB={themeB} recentColors={recentColors}
               showRGBModal={showRGBModal} setShowRGBModal={setShowRGBModal} saveColor={saveColor} applyCustomColor={applyCustomColor}
               audioEngine={audioEngine} changeAudioEngine={changeAudioEngine} showFocusTab={showFocusTab} toggleFocusTab={toggleFocusTab}
               showSyncTab={showSyncTab} toggleSyncTab={toggleSyncTab} showPlaylistTypeIcon={showPlaylistTypeIcon} toggleShowPlaylistTypeIcon={toggleShowPlaylistTypeIcon}
+              showResetMenu={showResetMenu} toggleShowResetMenu={toggleShowResetMenu}
               language={language} changeLanguage={changeLanguage}
               renderHeader={renderHeader} safePadding={safePadding} isLandscape={detailIsLandscape} pushView={pushView}
             />
@@ -441,6 +458,17 @@ export const InfoScreen = ({
               actionSheetTargetSongs={actionSheetTargetSongs} songInfoModalTargetSongs={songInfoModalTargetSongs} setSongInfoModalTargetSongs={setSongInfoModalTargetSongs}
               addToPlaylistTargetSongs={addToPlaylistTargetSongs} setAddToPlaylistTargetSongs={setAddToPlaylistTargetSongs} getCommonValue={getCommonValue}
               language={language}
+            />
+          )}
+          {activeLayer2View === 'RESET' && (
+            <InfoResetView 
+              dynamicStyles={dynamicStyles} themeColor={themeColor} isDark={isDark}
+              safePadding={safePadding} renderHeader={renderHeader} language={language}
+              localLibrary={localLibrary} setLocalLibrary={setLocalLibrary}
+              localPlaylists={localPlaylists} setLocalPlaylists={setLocalPlaylists}
+              stopPlayback={stopPlayback} resetAllSettingsToDefault={resetAllSettingsToDefault}
+              onRestartApp={onRestartApp}
+              popView={popView}
             />
           )}
           {activeLayer2View === 'LICENSE' && (
@@ -529,14 +557,14 @@ export const InfoScreen = ({
                     onPress={() => selectRootMenuInTablet(item.view)}
                     activeOpacity={0.7}
                   >
-                    <Ionicons name={item.icon} size={24} color={themeColor} style={styles.menuIcon} />
+                    <Ionicons name={item.icon} size={24} color={item.view === 'RESET' ? '#ef4444' : themeColor} style={styles.menuIcon} />
                     <View style={{ flex: 1, marginRight: 8 }}>
-                      <Text style={[styles.menuRowTitle, { color: isSelected ? themeColor : dynamicStyles.text, fontWeight: isSelected ? '700' : '600' }]}>
+                      <Text style={[styles.menuRowTitle, { color: isSelected ? (item.view === 'RESET' ? '#ef4444' : themeColor) : dynamicStyles.text, fontWeight: isSelected ? '700' : '600' }]}>
                         {item.title}
                       </Text>
                       <Text style={{ color: dynamicStyles.subText, fontSize: 12, marginTop: 2 }}>{item.sub}</Text>
                     </View>
-                    <Ionicons name="chevron-forward" size={18} color={isSelected ? themeColor : dynamicStyles.subText} />
+                    <Ionicons name="chevron-forward" size={18} color={isSelected ? (item.view === 'RESET' ? '#ef4444' : themeColor) : dynamicStyles.subText} />
                   </TouchableOpacity>
                 );
               }}
@@ -583,9 +611,9 @@ export const InfoScreen = ({
               keyExtractor={item => item.view}
               renderItem={({ item, index }) => (
                 <TouchableOpacity style={[styles.menuRow, index !== menuItems.length - 1 && { borderBottomWidth: 0.5, borderBottomColor: dynamicStyles.border }]} onPress={() => pushView(item.view)}>
-                  <Ionicons name={item.icon} size={26} color={themeColor} style={styles.menuIcon} />
+                  <Ionicons name={item.icon} size={26} color={item.view === 'RESET' ? '#ef4444' : themeColor} style={styles.menuIcon} />
                   <View style={{ flex: 1, marginRight: 10 }}>
-                    <Text style={[styles.menuRowTitle, { color: dynamicStyles.text }]}>{item.title}</Text>
+                    <Text style={[styles.menuRowTitle, { color: item.view === 'RESET' ? '#ef4444' : dynamicStyles.text }]}>{item.title}</Text>
                     <Text style={{ color: dynamicStyles.subText, fontSize: 12, marginTop: 2 }}>{item.sub}</Text>
                   </View>
                   <Ionicons name="chevron-forward" size={20} color={dynamicStyles.subText} />

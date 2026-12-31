@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
   View, Text, FlatList, TouchableOpacity, Modal, Platform,
-  TouchableWithoutFeedback, StyleSheet, Alert, AppState, ActivityIndicator 
+  TouchableWithoutFeedback, StyleSheet, Alert, AppState, ActivityIndicator, ScrollView
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
@@ -27,29 +27,8 @@ const WEEKDAYS_MAP: Record<string, string[]> = {
   de: ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'],
 };
 
-export const LibraryMenuView = ({
-  dynamicStyles, themeColor, insets, isLandscape, safePadding,
-  pushView, recentlyPlayedSongs, recentlyPlayedCollections,
-  localLibrary = [], localPlaylists = [], startQueue, saveCollectionToHistory,
-  openCollectionSongList, showToast, language = 'ja'
-}: any) => {
-
-  const isDark = dynamicStyles.bg === '#000000';
-  const isPad = Platform.OS === 'ios' && Platform.isPad;
-  const padTopOffset = isPad ? 36 : 8;
-  const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
-  const libraryBgColor = dynamicStyles.screenBg || (isDark ? '#000000' : '#ffffff');
-
-  const [relayModalVisible, setRelayModalVisible] = useState(false);
-  const [relayDevices, setRelayDevices] = useState<RelayDeviceItem[]>([]);
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [isFetchingRelay, setIsFetchingRelay] = useState(false);
-  const [lastUpdatedTime, setLastUpdatedTime] = useState<Date | null>(null);
-
+const useMostPlayedSongs = (recentlyPlayedSongs: any[], localLibrary: any[]) => {
   const [rawPlayHistory, setRawPlayHistory] = useState<any[]>([]);
-
-  const [, setTick] = useState(0);
-  const pollingTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -74,7 +53,7 @@ export const LibraryMenuView = ({
     })();
   }, [recentlyPlayedSongs]);
 
-  const mostPlayedSongs = useMemo(() => {
+  return useMemo(() => {
     if (!rawPlayHistory || rawPlayHistory.length === 0) return [];
 
     const countsMap = new Map<string, { song: any; count: number }>();
@@ -101,6 +80,24 @@ export const LibraryMenuView = ({
       .sort((a, b) => b.count - a.count)
       .slice(0, 10);
   }, [rawPlayHistory, localLibrary]);
+};
+
+const useChordiaRelayControl = ({
+  localLibrary,
+  localPlaylists,
+  startQueue,
+  openCollectionSongList,
+  showToast,
+  language,
+}: any) => {
+  const [relayModalVisible, setRelayModalVisible] = useState(false);
+  const [relayDevices, setRelayDevices] = useState<RelayDeviceItem[]>([]);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [isFetchingRelay, setIsFetchingRelay] = useState(false);
+  const [lastUpdatedTime, setLastUpdatedTime] = useState<Date | null>(null);
+
+  const [, setTick] = useState(0);
+  const pollingTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   const fetchRelayDevices = async (showLoading = false) => {
     if (AppState.currentState !== 'active') return;
@@ -157,7 +154,7 @@ export const LibraryMenuView = ({
     let clockTimer: NodeJS.Timeout | null = null;
     if (relayModalVisible) {
       clockTimer = setInterval(() => {
-        setTick((t) => t + 1);
+        setTick((tVal) => tVal + 1);
       }, 5000);
     }
     return () => {
@@ -174,33 +171,21 @@ export const LibraryMenuView = ({
     const now = new Date();
     const diffSec = Math.max(0, Math.floor((now.getTime() - date.getTime()) / 1000));
 
-    if (diffSec < 15) {
-      return t('time_just_now', language);
-    }
-    if (diffSec < 60) {
-      return t('time_seconds_ago', language).replace('{count}', String(diffSec));
-    }
+    if (diffSec < 15) return t('time_just_now', language);
+    if (diffSec < 60) return t('time_seconds_ago', language).replace('{count}', String(diffSec));
     const diffMin = Math.floor(diffSec / 60);
-    if (diffMin < 60) {
-      return t('time_minutes_ago', language).replace('{count}', String(diffMin));
-    }
+    if (diffMin < 60) return t('time_minutes_ago', language).replace('{count}', String(diffMin));
     const diffHours = Math.floor(diffMin / 60);
-    if (diffHours < 24) {
-      return t('time_hours_ago', language).replace('{count}', String(diffHours));
-    }
+    if (diffHours < 24) return t('time_hours_ago', language).replace('{count}', String(diffHours));
     const diffDays = Math.floor(diffHours / 24);
     if (diffDays < 7) {
       const weekdays = WEEKDAYS_MAP[language] || WEEKDAYS_MAP.ja;
       return weekdays[date.getDay()];
     }
     const diffWeeks = Math.floor(diffDays / 7);
-    if (diffWeeks < 5) {
-      return t('time_weeks_ago', language).replace('{count}', String(diffWeeks));
-    }
+    if (diffWeeks < 5) return t('time_weeks_ago', language).replace('{count}', String(diffWeeks));
     const diffMonths = Math.floor(diffDays / 30);
-    if (diffMonths < 12) {
-      return t('time_months_ago', language).replace('{count}', String(diffMonths));
-    }
+    if (diffMonths < 12) return t('time_months_ago', language).replace('{count}', String(diffMonths));
     const diffYears = Math.floor(diffDays / 365);
     return t('time_years_ago', language).replace('{count}', String(diffYears));
   };
@@ -262,7 +247,6 @@ export const LibraryMenuView = ({
         playlistID: 'album',
         playlistName: targetCollectionData.album,
       };
-
     } else if (playlistID === 'artist') {
       category = 'ARTISTS';
       selectionType = 'ARTIST';
@@ -278,7 +262,6 @@ export const LibraryMenuView = ({
         playlistID: 'artist',
         playlistName: artistName,
       };
-
     } else {
       category = 'PLAYLISTS';
       selectionType = 'PLAYLIST';
@@ -397,6 +380,419 @@ export const LibraryMenuView = ({
     }
   };
 
+  return {
+    relayModalVisible,
+    setRelayModalVisible,
+    relayDevices,
+    isLoggedIn,
+    isFetchingRelay,
+    lastUpdatedTime,
+    fetchRelayDevices,
+    handleOpenRelayModal,
+    getFormattedRelativeTime,
+    getPlaylistTypeLabel,
+    handleDevicePress,
+  };
+};
+
+const RelayHeaderButtonAndModal = ({
+  relay,
+  dynamicStyles,
+  themeColor,
+  isDark,
+  useLiquidGlass,
+  language,
+}: any) => (
+  <>
+    <TouchableOpacity 
+      style={s.cloudHeaderBtn}
+      onPress={relay.handleOpenRelayModal}
+      activeOpacity={0.7}
+    >
+      <Ionicons name="cloud-outline" size={24} color={themeColor} />
+
+      {!relay.isLoggedIn ? (
+        <View style={[s.headerBadge, { backgroundColor: '#ef4444' }]}>
+          <Ionicons name="close" size={11} color="#ffffff" />
+        </View>
+      ) : (
+        relay.relayDevices.length > 0 && (
+          <View style={[s.headerBadge, { backgroundColor: themeColor }]}>
+            <Text style={s.headerBadgeText}>{relay.relayDevices.length}</Text>
+          </View>
+        )
+      )}
+    </TouchableOpacity>
+
+    <Modal
+      visible={relay.relayModalVisible}
+      transparent
+      animationType="fade"
+      supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}
+    >
+      <TouchableWithoutFeedback onPress={() => relay.setRelayModalVisible(false)}>
+        <View style={s.modalOverlay}>
+          <TouchableWithoutFeedback>
+            <View style={[s.modalCard, { backgroundColor: dynamicStyles.card, borderColor: dynamicStyles.border, overflow: 'hidden' }]}>
+              <View style={s.modalHeader}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Ionicons name="cloud-outline" size={22} color={themeColor} />
+                  <Text style={[s.modalTitle, { color: dynamicStyles.text }]}>Chordia Relay</Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => relay.setRelayModalVisible(false)}
+                  style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent', overflow: 'hidden' }}
+                >
+                  {useLiquidGlass && (
+                    <GlassView
+                      pointerEvents="none"
+                      glassEffectStyle="regular"
+                      isInteractive
+                      colorScheme={isDark ? 'dark' : 'light'}
+                      style={StyleSheet.absoluteFill}
+                    />
+                  )}
+                  <Ionicons name="close" size={20} color={dynamicStyles.subText} />
+                </TouchableOpacity>
+              </View>
+
+              <Text style={[s.modalDesc, { color: dynamicStyles.subText }]}>
+                {t('relay_modal_desc', language)}
+              </Text>
+
+              {relay.isLoggedIn && (
+                <View style={[s.statusRow, { borderColor: dynamicStyles.border, backgroundColor: useLiquidGlass ? 'transparent' : (isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)'), overflow: 'hidden' }]}>
+                  {useLiquidGlass && (
+                    <GlassView
+                      pointerEvents="none"
+                      glassEffectStyle="regular"
+                      colorScheme={isDark ? 'dark' : 'light'}
+                      style={StyleSheet.absoluteFill}
+                    />
+                  )}
+                  {relay.isFetchingRelay ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <ActivityIndicator size="small" color={themeColor} />
+                      <Text style={{ color: themeColor, fontSize: 12, fontWeight: '700' }}>
+                        {t('relay_updating', language)}
+                      </Text>
+                    </View>
+                  ) : (
+                    relay.lastUpdatedTime ? (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        <Ionicons name="time-outline" size={13} color={dynamicStyles.subText} />
+                        <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: '500' }}>
+                          {t('relay_last_updated', language)}{relay.getFormattedRelativeTime(relay.lastUpdatedTime)}
+                        </Text>
+                      </View>
+                    ) : (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        <ActivityIndicator size="small" color={themeColor} />
+                        <Text style={{ color: themeColor, fontSize: 12, fontWeight: '600' }}>
+                          {t('relay_updating', language)}
+                        </Text>
+                      </View>
+                    )
+                  )}
+
+                  <TouchableOpacity 
+                    onPress={() => relay.fetchRelayDevices(true)}
+                    disabled={relay.isFetchingRelay}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    style={{ padding: 2 }}
+                  >
+                    <Ionicons 
+                      name="refresh" 
+                      size={15} 
+                      color={relay.isFetchingRelay ? dynamicStyles.border : dynamicStyles.subText} 
+                    />
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              {!relay.isLoggedIn ? (
+                <View style={s.emptyBox}>
+                  <Ionicons name="cloud-offline-outline" size={44} color="#ef4444" />
+                  <Text style={{ color: dynamicStyles.text, fontSize: 15, fontWeight: 'bold', marginTop: 12, textAlign: 'center' }}>
+                    {t('relay_not_logged_in_title', language)}
+                  </Text>
+                  <Text style={{ color: dynamicStyles.subText, fontSize: 13, marginTop: 6, textAlign: 'center', lineHeight: 18 }}>
+                    {t('relay_not_logged_in_desc', language)}
+                  </Text>
+                </View>
+              ) : relay.isFetchingRelay && relay.relayDevices.length === 0 ? (
+                <View style={s.emptyBox}>
+                  <ActivityIndicator size="large" color={themeColor} />
+                  <Text style={{ color: dynamicStyles.text, fontSize: 14, fontWeight: 'bold', marginTop: 14, textAlign: 'center' }}>
+                    {t('relay_updating', language)}
+                  </Text>
+                </View>
+              ) : relay.relayDevices.length === 0 ? (
+                <View style={s.emptyBox}>
+                  <Ionicons name="radio-outline" size={44} color={dynamicStyles.subText} />
+                  <Text style={{ color: dynamicStyles.subText, fontSize: 13, marginTop: 8, textAlign: 'center' }}>
+                    {t('relay_no_devices', language)}
+                  </Text>
+                </View>
+              ) : (
+                <FlatList
+                  data={relay.relayDevices}
+                  keyExtractor={(item, index) => `${item.name}-${index}`}
+                  style={{ maxHeight: 320 }}
+                  renderItem={({ item }) => (
+                    <TouchableOpacity
+                      style={[s.deviceCard, { backgroundColor: dynamicStyles.bg === '#000000' ? '#2c2c2e' : '#f2f2f7', borderColor: dynamicStyles.border }]}
+                      onPress={() => relay.handleDevicePress(item)}
+                      activeOpacity={0.7}
+                    >
+                      <View style={s.deviceHeader}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <Ionicons name="phone-portrait-outline" size={17} color={themeColor} />
+                          <Text style={[s.deviceNameText, { color: dynamicStyles.text }]}>
+                            {item.name}
+                          </Text>
+                        </View>
+
+                        <View style={[s.typeBadge, { backgroundColor: themeColor }]}>
+                          <Text style={s.typeBadgeText}>
+                            {relay.getPlaylistTypeLabel(item.nowPlaying?.playlistID)}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <Text style={[s.playlistNameText, { color: dynamicStyles.text }]} numberOfLines={1}>
+                        {item.nowPlaying?.playlistName || 'Untitled'}
+                      </Text>
+
+                      {item.nowPlaying?.nowPlayingTitle && (
+                        <Text style={[s.nowPlayingSongText, { color: dynamicStyles.subText }]} numberOfLines={1}>
+                          ♪ {item.nowPlaying.nowPlayingTitle} - {item.nowPlaying.nowPlayingArtist}
+                        </Text>
+                      )}
+                    </TouchableOpacity>
+                  )}
+                />
+              )}
+            </View>
+          </TouchableWithoutFeedback>
+        </View>
+      </TouchableWithoutFeedback>
+    </Modal>
+  </>
+);
+
+const createCollectionPlayHandler = (localLibrary: any[], startQueue: any, saveCollectionToHistory: any, language: string) => (item: any) => {
+  let songs: any[] = [];
+  let context: PlayCollectionContext | null = null;
+
+  if (item.type === 'PLAYLIST') {
+    songs = getPlaylistSongs(item.data, localLibrary);
+    context = {
+      type: 'PLAYLIST',
+      playlistID: item.data?.id || item.id || 'all_songs',
+      playlistName: item.data?.playlistName || item.title || 'Playlist',
+    };
+  } else if (item.type === 'ALBUM') {
+    songs = localLibrary.filter((sVal: any) => sVal.album === item.data?.album && sVal.artist === item.data?.artist);
+    context = {
+      type: 'ALBUM',
+      playlistID: 'album',
+      playlistName: item.data?.album || item.title || 'Album',
+    };
+  } else if (item.type === 'ARTIST') {
+    songs = localLibrary.filter((sVal: any) => sVal.artist === item.data?.artistName);
+    context = {
+      type: 'ARTIST',
+      playlistID: 'artist',
+      playlistName: item.data?.artistName || item.title || 'Artist',
+    };
+  }
+
+  if (songs.length > 0) {
+    startQueue(songs, undefined, false, context);
+    saveCollectionToHistory(item);
+  }
+};
+
+export const LibraryTabletSidebar = ({
+  dynamicStyles, themeColor, insets, safePadding,
+  activeSection, onSelectSection,
+  localLibrary = [], localPlaylists = [], startQueue,
+  openCollectionSongList, showToast, language = 'ja'
+}: any) => {
+  const isDark = dynamicStyles.bg === '#000000';
+  const isPad = Platform.OS === 'ios' && Platform.isPad;
+  const padTopOffset = isPad ? 36 : 8;
+  const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
+  const libraryBgColor = dynamicStyles.screenBg || (isDark ? '#000000' : '#ffffff');
+
+  const relay = useChordiaRelayControl({
+    localLibrary,
+    localPlaylists,
+    startQueue,
+    openCollectionSongList,
+    showToast,
+    language,
+  });
+
+  const sidebarItems = [
+    { title: t('menu_home', language), icon: 'home-outline' as const, activeIcon: 'home' as const, view: 'HOME' },
+    { title: t('menu_playlists', language), icon: 'musical-notes-outline' as const, activeIcon: 'musical-notes' as const, view: 'PLAYLISTS' },
+    { title: t('menu_albums', language), icon: 'disc-outline' as const, activeIcon: 'disc' as const, view: 'ALBUMS' },
+    { title: t('menu_artists', language), icon: 'mic-outline' as const, activeIcon: 'mic' as const, view: 'ARTISTS' },
+  ];
+
+  return (
+    <View style={{ flex: 1, backgroundColor: libraryBgColor }}>
+      <View style={[
+        styles.headerBar,
+        {
+          backgroundColor: 'transparent',
+          borderBottomColor: 'transparent',
+          paddingTop: (insets?.top || 0) + padTopOffset,
+          height: 44 + (insets?.top || 0) + padTopOffset,
+          paddingLeft: Math.max(insets?.left || 0, 20),
+          paddingRight: 16,
+          justifyContent: 'space-between',
+        }
+      ]}>
+        <View style={{ width: 36 }} />
+        <Text style={[styles.headerTitle, { color: dynamicStyles.text }]}>{t('tab_player', language)}</Text>
+        <RelayHeaderButtonAndModal
+          relay={relay}
+          dynamicStyles={dynamicStyles}
+          themeColor={themeColor}
+          isDark={isDark}
+          useLiquidGlass={useLiquidGlass}
+          language={language}
+        />
+      </View>
+
+      <FlatList
+        data={sidebarItems}
+        keyExtractor={item => item.view}
+        renderItem={({ item, index }) => {
+          const isSelected = activeSection === item.view;
+          return (
+            <TouchableOpacity
+              style={[
+                styles.menuRow,
+                {
+                  borderRadius: 16,
+                  paddingHorizontal: 14,
+                  marginVertical: 2,
+                  backgroundColor: isSelected
+                    ? (isDark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.06)')
+                    : 'transparent',
+                },
+                !isSelected && index !== sidebarItems.length - 1 && { borderBottomWidth: 0.5, borderBottomColor: dynamicStyles.border },
+              ]}
+              onPress={() => onSelectSection(item.view)}
+              activeOpacity={0.7}
+            >
+              <Ionicons
+                name={isSelected ? item.activeIcon : item.icon}
+                size={24}
+                color={themeColor}
+                style={styles.menuIcon}
+              />
+              <Text style={[styles.menuRowTitle, { color: isSelected ? themeColor : dynamicStyles.text, fontWeight: isSelected ? '700' : '600' }]}>
+                {item.title}
+              </Text>
+              <Ionicons name="chevron-forward" size={18} color={isSelected ? themeColor : dynamicStyles.subText} />
+            </TouchableOpacity>
+          );
+        }}
+        contentContainerStyle={safePadding}
+      />
+    </View>
+  );
+};
+
+export const LibraryTabletHomeView = ({
+  dynamicStyles, themeColor, safePadding, renderHeader,
+  recentlyPlayedSongs, recentlyPlayedCollections,
+  localLibrary = [], startQueue, saveCollectionToHistory, language = 'ja'
+}: any) => {
+  const isDark = dynamicStyles.bg === '#000000';
+  const libraryBgColor = dynamicStyles.screenBg || (isDark ? '#000000' : '#ffffff');
+  const mostPlayedSongs = useMostPlayedSongs(recentlyPlayedSongs, localLibrary);
+  const handlePlayCollection = createCollectionPlayHandler(localLibrary, startQueue, saveCollectionToHistory, language);
+
+  const hasContent =
+    (recentlyPlayedSongs && recentlyPlayedSongs.length > 0) ||
+    (recentlyPlayedCollections && recentlyPlayedCollections.length > 0) ||
+    (mostPlayedSongs && mostPlayedSongs.length > 0);
+
+  return (
+    <View style={{ flex: 1, backgroundColor: libraryBgColor }}>
+      <View style={{ position: 'absolute', top: -100, bottom: -100, left: -100, right: -100, backgroundColor: libraryBgColor, zIndex: -1 }} />
+      {renderHeader(t('menu_home', language))}
+
+      <ScrollView
+        contentContainerStyle={[
+          safePadding,
+          { paddingTop: (safePadding?.headerHeight || 64) + 10 },
+        ]}
+      >
+        {hasContent ? (
+          <RecentSection 
+            recentlyPlayedSongs={recentlyPlayedSongs} 
+            recentlyPlayedCollections={recentlyPlayedCollections} 
+            mostPlayedSongs={mostPlayedSongs}
+            dynamicStyles={dynamicStyles} 
+            themeColor={themeColor}
+            onPlaySong={(sVal: any) => startQueue([sVal], sVal, undefined, {
+              type: 'RECENT',
+              playlistID: 'recent_songs',
+              playlistName: t('recent_played_songs', language)
+            })}
+            onPlayMostPlayed={(sVal: any) => startQueue([sVal], sVal, undefined, {
+              type: 'RECENT',
+              playlistID: 'recent_songs',
+              playlistName: t('recent_played_songs', language)
+            })}
+            onPlayCollection={handlePlayCollection}
+            language={language}
+            localLibrary={localLibrary}
+          />
+        ) : (
+          <View style={{ alignItems: 'center', justifyContent: 'center', marginTop: 90, paddingHorizontal: 24 }}>
+            <Ionicons name="musical-notes-outline" size={72} color={dynamicStyles.border} />
+            <Text style={{ color: dynamicStyles.subText, marginTop: 16, fontSize: 15, fontWeight: '600', textAlign: 'center', lineHeight: 22 }}>
+              {t('home_empty_desc', language)}
+            </Text>
+          </View>
+        )}
+      </ScrollView>
+    </View>
+  );
+};
+
+export const LibraryMenuView = ({
+  dynamicStyles, themeColor, insets, isLandscape, safePadding,
+  pushView, recentlyPlayedSongs, recentlyPlayedCollections,
+  localLibrary = [], localPlaylists = [], startQueue, saveCollectionToHistory,
+  openCollectionSongList, showToast, language = 'ja'
+}: any) => {
+
+  const isDark = dynamicStyles.bg === '#000000';
+  const isPad = Platform.OS === 'ios' && Platform.isPad;
+  const padTopOffset = isPad ? 36 : 8;
+  const useLiquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable();
+  const libraryBgColor = dynamicStyles.screenBg || (isDark ? '#000000' : '#ffffff');
+
+  const mostPlayedSongs = useMostPlayedSongs(recentlyPlayedSongs, localLibrary);
+  const relay = useChordiaRelayControl({
+    localLibrary,
+    localPlaylists,
+    startQueue,
+    openCollectionSongList,
+    showToast,
+    language,
+  });
+  const handlePlayCollection = createCollectionPlayHandler(localLibrary, startQueue, saveCollectionToHistory, language);
+
   const menuItems = [
     { title: t('menu_playlists', language), icon: 'musical-notes-outline' as const, view: 'PLAYLISTS' },
     { title: t('menu_albums', language), icon: 'disc-outline' as const, view: 'ALBUMS' },
@@ -421,26 +817,14 @@ export const LibraryMenuView = ({
       ]}>
         <View style={{ width: 36 }} />
         <Text style={[styles.headerTitle, { color: dynamicStyles.text }]}>{t('tab_player', language)}</Text>
-        
-        <TouchableOpacity 
-          style={s.cloudHeaderBtn}
-          onPress={handleOpenRelayModal}
-          activeOpacity={0.7}
-        >
-          <Ionicons name="cloud-outline" size={24} color={themeColor} />
-
-          {!isLoggedIn ? (
-            <View style={[s.headerBadge, { backgroundColor: '#ef4444' }]}>
-              <Ionicons name="close" size={11} color="#ffffff" />
-            </View>
-          ) : (
-            relayDevices.length > 0 && (
-              <View style={[s.headerBadge, { backgroundColor: themeColor }]}>
-                <Text style={s.headerBadgeText}>{relayDevices.length}</Text>
-              </View>
-            )
-          )}
-        </TouchableOpacity>
+        <RelayHeaderButtonAndModal
+          relay={relay}
+          dynamicStyles={dynamicStyles}
+          themeColor={themeColor}
+          isDark={isDark}
+          useLiquidGlass={useLiquidGlass}
+          language={language}
+        />
       </View>
 
       <FlatList
@@ -473,199 +857,13 @@ export const LibraryMenuView = ({
               playlistID: 'recent_songs',
               playlistName: t('recent_played_songs', language)
             })}
-            onPlayCollection={(item: any) => {
-              let songs: any[] = [];
-              let context: PlayCollectionContext | null = null;
-
-              if (item.type === 'PLAYLIST') {
-                songs = getPlaylistSongs(item.data, localLibrary);
-                context = {
-                  type: 'PLAYLIST',
-                  playlistID: item.data?.id || item.id || 'all_songs',
-                  playlistName: item.data?.playlistName || item.title || 'Playlist',
-                };
-              } else if (item.type === 'ALBUM') {
-                songs = localLibrary.filter((sVal: any) => sVal.album === item.data?.album && sVal.artist === item.data?.artist);
-                context = {
-                  type: 'ALBUM',
-                  playlistID: 'album',
-                  playlistName: item.data?.album || item.title || 'Album',
-                };
-              } else if (item.type === 'ARTIST') {
-                songs = localLibrary.filter((sVal: any) => sVal.artist === item.data?.artistName);
-                context = {
-                  type: 'ARTIST',
-                  playlistID: 'artist',
-                  playlistName: item.data?.artistName || item.title || 'Artist',
-                };
-              }
-
-              if (songs.length > 0) {
-                startQueue(songs, undefined, false, context);
-                saveCollectionToHistory(item);
-              }
-            }}
+            onPlayCollection={handlePlayCollection}
             language={language}
             localLibrary={localLibrary}
           />
         }
         contentContainerStyle={safePadding}
       />
-
-      <Modal
-        visible={relayModalVisible}
-        transparent
-        animationType="fade"
-        supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right']}
-      >
-        <TouchableWithoutFeedback onPress={() => setRelayModalVisible(false)}>
-          <View style={s.modalOverlay}>
-            <TouchableWithoutFeedback>
-              <View style={[s.modalCard, { backgroundColor: dynamicStyles.card, borderColor: dynamicStyles.border, overflow: 'hidden' }]}>
-                <View style={s.modalHeader}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <Ionicons name="cloud-outline" size={22} color={themeColor} />
-                    <Text style={[s.modalTitle, { color: dynamicStyles.text }]}>Chordia Relay</Text>
-                  </View>
-                  <TouchableOpacity
-                    onPress={() => setRelayModalVisible(false)}
-                    style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent', overflow: 'hidden' }}
-                  >
-                    {useLiquidGlass && (
-                      <GlassView
-                        pointerEvents="none"
-                        glassEffectStyle="regular"
-                        isInteractive
-                        colorScheme={isDark ? 'dark' : 'light'}
-                        style={StyleSheet.absoluteFill}
-                      />
-                    )}
-                    <Ionicons name="close" size={20} color={dynamicStyles.subText} />
-                  </TouchableOpacity>
-                </View>
-
-                <Text style={[s.modalDesc, { color: dynamicStyles.subText }]}>
-                  {t('relay_modal_desc', language)}
-                </Text>
-
-                {isLoggedIn && (
-                  <View style={[s.statusRow, { borderColor: dynamicStyles.border, backgroundColor: useLiquidGlass ? 'transparent' : (isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)'), overflow: 'hidden' }]}>
-                    {useLiquidGlass && (
-                      <GlassView
-                        pointerEvents="none"
-                        glassEffectStyle="regular"
-                        colorScheme={isDark ? 'dark' : 'light'}
-                        style={StyleSheet.absoluteFill}
-                      />
-                    )}
-                    {isFetchingRelay ? (
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <ActivityIndicator size="small" color={themeColor} />
-                        <Text style={{ color: themeColor, fontSize: 12, fontWeight: '700' }}>
-                          {t('relay_updating', language)}
-                        </Text>
-                      </View>
-                    ) : (
-                      lastUpdatedTime ? (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                          <Ionicons name="time-outline" size={13} color={dynamicStyles.subText} />
-                          <Text style={{ color: dynamicStyles.subText, fontSize: 12, fontWeight: '500' }}>
-                            {t('relay_last_updated', language)}{getFormattedRelativeTime(lastUpdatedTime)}
-                          </Text>
-                        </View>
-                      ) : (
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                          <ActivityIndicator size="small" color={themeColor} />
-                          <Text style={{ color: themeColor, fontSize: 12, fontWeight: '600' }}>
-                            {t('relay_updating', language)}
-                          </Text>
-                        </View>
-                      )
-                    )}
-
-                    <TouchableOpacity 
-                      onPress={() => fetchRelayDevices(true)}
-                      disabled={isFetchingRelay}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      style={{ padding: 2 }}
-                    >
-                      <Ionicons 
-                        name="refresh" 
-                        size={15} 
-                        color={isFetchingRelay ? dynamicStyles.border : dynamicStyles.subText} 
-                      />
-                    </TouchableOpacity>
-                  </View>
-                )}
-
-                {!isLoggedIn ? (
-                  <View style={s.emptyBox}>
-                    <Ionicons name="cloud-offline-outline" size={44} color="#ef4444" />
-                    <Text style={{ color: dynamicStyles.text, fontSize: 15, fontWeight: 'bold', marginTop: 12, textAlign: 'center' }}>
-                      {t('relay_not_logged_in_title', language)}
-                    </Text>
-                    <Text style={{ color: dynamicStyles.subText, fontSize: 13, marginTop: 6, textAlign: 'center', lineHeight: 18 }}>
-                      {t('relay_not_logged_in_desc', language)}
-                    </Text>
-                  </View>
-                ) : isFetchingRelay && relayDevices.length === 0 ? (
-                  <View style={s.emptyBox}>
-                    <ActivityIndicator size="large" color={themeColor} />
-                    <Text style={{ color: dynamicStyles.text, fontSize: 14, fontWeight: 'bold', marginTop: 14, textAlign: 'center' }}>
-                      {t('relay_updating', language)}
-                    </Text>
-                  </View>
-                ) : relayDevices.length === 0 ? (
-                  <View style={s.emptyBox}>
-                    <Ionicons name="radio-outline" size={44} color={dynamicStyles.subText} />
-                    <Text style={{ color: dynamicStyles.subText, fontSize: 13, marginTop: 8, textAlign: 'center' }}>
-                      {t('relay_no_devices', language)}
-                    </Text>
-                  </View>
-                ) : (
-                  <FlatList
-                    data={relayDevices}
-                    keyExtractor={(item, index) => `${item.name}-${index}`}
-                    style={{ maxHeight: 320 }}
-                    renderItem={({ item }) => (
-                      <TouchableOpacity
-                        style={[s.deviceCard, { backgroundColor: dynamicStyles.bg === '#000000' ? '#2c2c2e' : '#f2f2f7', borderColor: dynamicStyles.border }]}
-                        onPress={() => handleDevicePress(item)}
-                        activeOpacity={0.7}
-                      >
-                        <View style={s.deviceHeader}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                            <Ionicons name="phone-portrait-outline" size={17} color={themeColor} />
-                            <Text style={[s.deviceNameText, { color: dynamicStyles.text }]}>
-                              {item.name}
-                            </Text>
-                          </View>
-
-                          <View style={[s.typeBadge, { backgroundColor: themeColor }]}>
-                            <Text style={s.typeBadgeText}>
-                              {getPlaylistTypeLabel(item.nowPlaying?.playlistID)}
-                            </Text>
-                          </View>
-                        </View>
-
-                        <Text style={[s.playlistNameText, { color: dynamicStyles.text }]} numberOfLines={1}>
-                          {item.nowPlaying?.playlistName || 'Untitled'}
-                        </Text>
-
-                        {item.nowPlaying?.nowPlayingTitle && (
-                          <Text style={[s.nowPlayingSongText, { color: dynamicStyles.subText }]} numberOfLines={1}>
-                            ♪ {item.nowPlaying.nowPlayingTitle} - {item.nowPlaying.nowPlayingArtist}
-                          </Text>
-                        )}
-                      </TouchableOpacity>
-                    )}
-                  />
-                )}
-              </View>
-            </TouchableWithoutFeedback>
-          </View>
-        </TouchableWithoutFeedback>
-      </Modal>
     </View>
   );
 };
